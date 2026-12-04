@@ -189,6 +189,48 @@ if (!isMainThread) {
     return 1;
   }
 
+  // 1枚のカードに対して取り得るカスタム組み合わせ（空を含む）を生成
+  function generateCustomCombinations(card, customMaxMap = DEFAULT_CUSTOM_MAX_OVERRIDES, maxCombos = 24) {
+    const combos = [{}];
+    const avail = (card?.availableCustomizations || []).map(String);
+    const cardMax = getMaxCustomForCard(card, customMaxMap);
+    if (avail.length === 0 || cardMax <= 0) return combos;
+
+    const dfs = (idx, remaining, current) => {
+      if (combos.length >= maxCombos) return;
+      if (idx >= avail.length || remaining <= 0) {
+        if (Object.keys(current).length > 0) {
+          combos.push({ ...current });
+        }
+        return;
+      }
+
+      const cid = avail[idx];
+      const maxPerType = customById.get(cid)?.max ?? 1;
+      const limit = Math.min(remaining, maxPerType);
+
+      // 付けない分岐
+      dfs(idx + 1, remaining, current);
+
+      // 1〜limit回付ける分岐
+      for (let cnt = 1; cnt <= limit; cnt++) {
+        current[cid] = cnt;
+        dfs(idx + 1, remaining - cnt, current);
+      }
+      delete current[cid];
+    };
+
+    dfs(0, cardMax, {});
+    return combos;
+  }
+
+  function isSameCustomObj(a = {}, b = {}) {
+    const keysA = Object.keys(a).filter((k) => a[k] > 0);
+    const keysB = Object.keys(b).filter((k) => b[k] > 0);
+    if (keysA.length !== keysB.length) return false;
+    return keysA.every((k) => a[k] === b[k]);
+  }
+
   function loadOwnedSet(onlyOwned) {
     if (!onlyOwned || !existsSync("my-optimizer/owned.json")) return null;
     const raw = JSON.parse(readFileSync("my-optimizer/owned.json", "utf8"));
@@ -367,6 +409,84 @@ if (!isMainThread) {
     }
 
     if (!silent) console.log(`  [最終Pアイテム再最適化完了] 暫定平均スコア: ${currentScore}`);
+    return current;
+  }
+
+  // カスタム最適化後に、メイン・サブのサポカ枠を「カスタム込み」で再最適化する
+  async function optimizeSupportCardsWithCustoms(
+    baseLoadout,
+    state,
+    cardPool,
+    fastRuns,
+    customMaxMap = DEFAULT_CUSTOM_MAX_OVERRIDES,
+    confirmRuns = fastRuns,
+    confirmTopK = 3
+  ) {
+    const supportPool = cardPool.filter((c) => isSupportCard(c));
+    if (supportPool.length === 0) return state;
+
+    let current = structuredClone(state);
+    const useConfirm = confirmRuns > fastRuns;
+    let currentScore = (await evaluate(toLoadout(baseLoadout, current), useConfirm ? confirmRuns : fastRuns)).avg;
+
+    const groups = [
+      { name: "メイン", slots: [1, 2, 3, 4, 5] },
+      { name: "サブ", slots: [7, 8, 9, 10, 11] },
+    ];
+
+    for (const group of groups) {
+      const existingSupportSlot = group.slots.find((s) => isSupportCard(cardById.get(current.cards[s])));
+      let targetSlots;
+      if (existingSupportSlot !== undefined) {
+        targetSlots = [existingSupportSlot];
+      } else {
+        const uncustomizedSlots = group.slots.filter(
+          (s) => Object.values(current.customs[s] || {}).reduce((a, b) => a + b, 0) === 0
+        );
+        targetSlots = uncustomizedSlots.length > 0 ? uncustomizedSlots : group.slots;
+      }
+
+      const candidates = [];
+      for (const slot of targetSlots) {
+        for (const cand of supportPool) {
+          if (cand.unique && current.cards.some((id, idx) => idx !== slot && id === cand.id)) {
+            continue;
+          }
+
+          const customCombos = generateCustomCombinations(cand, customMaxMap);
+          for (const customObj of customCombos) {
+            if (
+              cand.id === current.cards[slot] &&
+              isSameCustomObj(customObj, current.customs[slot])
+            ) {
+              continue;
+            }
+
+            const next = structuredClone(current);
+            next.cards[slot] = cand.id;
+            next.customs[slot] = { ...customObj };
+            candidates.push({ slot, cardId: cand.id, customObj, state: next });
+          }
+        }
+      }
+
+      const best = await pickBestCandidate(
+        baseLoadout,
+        candidates,
+        currentScore,
+        fastRuns,
+        confirmRuns,
+        confirmTopK
+      );
+      if (best) {
+        const { slot, cardId, customObj } = best.candidate;
+        current.cards[slot] = cardId;
+        current.customs[slot] = { ...customObj };
+        currentScore = best.score;
+      }
+    }
+
+    console.log(`  [サポカ再最適化完了] 暫定平均スコア: ${currentScore}`);
     return current;
   }
 
@@ -957,9 +1077,18 @@ if (!isMainThread) {
         confirmRuns,
         confirmTopK
       );
-      const fullOptimized = await optimizeItemsOnly(
+      const supportOptimized = await optimizeSupportCardsWithCustoms(
         idolLoadout,
         customOptimized,
+        cardPool,
+        fastRuns,
+        customMaxMap,
+        confirmRuns,
+        confirmTopK
+      );
+      const fullOptimized = await optimizeItemsOnly(
+        idolLoadout,
+        supportOptimized,
         itemPool,
         fastRuns,
         confirmRuns,
@@ -1039,9 +1168,18 @@ if (!isMainThread) {
             confirmRuns,
             confirmTopK
           );
-          const bothFull = await optimizeItemsOnly(
+          const bothSupport = await optimizeSupportCardsWithCustoms(
             idolLoadout,
             bothCustom,
+            cardPool,
+            fastRuns,
+            customMaxMap,
+            confirmRuns,
+            confirmTopK
+          );
+          const bothFull = await optimizeItemsOnly(
+            idolLoadout,
+            bothSupport,
             itemPool,
             fastRuns,
             confirmRuns,
