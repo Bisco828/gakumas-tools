@@ -470,13 +470,15 @@ if (!isMainThread) {
         }
       }
 
+      const supportFastRuns = Math.max(fastRuns, 60);
+      const supportTopK = Math.max(confirmTopK, 10);
       const best = await pickBestCandidate(
         baseLoadout,
         candidates,
         currentScore,
-        fastRuns,
+        supportFastRuns,
         confirmRuns,
-        confirmTopK
+        supportTopK
       );
       if (best) {
         const { slot, cardId, customObj } = best.candidate;
