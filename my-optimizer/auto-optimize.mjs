@@ -321,6 +321,7 @@ function buildPlanPools(plan, includeR) {
       c.upgraded === true &&
       c.pIdolId === null &&
       c.sourceType !== "default" &&
+      c.sourceType !== "pIdol" &&
       allowedRarities.includes(c.rarity)
   );
   const itemPool = allItems.filter(
