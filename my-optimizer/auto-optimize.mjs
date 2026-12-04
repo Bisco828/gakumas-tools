@@ -176,24 +176,40 @@ function buildStateFromTemplate(tpl, plan, cardPool, itemPool, rng) {
 }
 
 // テンプレのカードは固定したまま、そのステージに最適なPアイテムだけを探索
-async function optimizeItemsOnly(baseLoadout, state, itemPool, fastRuns) {
+async function optimizeItemsOnly(
+  baseLoadout,
+  state,
+  itemPool,
+  fastRuns,
+  confirmRuns = fastRuns,
+  itemStart = 1,
+  silent = true
+) {
   let current = structuredClone(state);
-  let currentScore = (await evaluate(toLoadout(baseLoadout, current), fastRuns)).avg;
+  const useConfirm = confirmRuns > fastRuns;
+  let currentScore = (await evaluate(toLoadout(baseLoadout, current), useConfirm ? confirmRuns : fastRuns)).avg;
 
-  for (let slot = 1; slot < 4; slot++) {
+  for (let slot = itemStart; slot < Math.min(4, current.items.length); slot++) {
     let bestId = current.items[slot];
     for (const cand of itemPool) {
       if (cand.id === current.items[slot] || current.items.includes(cand.id)) continue;
       const next = structuredClone(current);
       next.items[slot] = cand.id;
-      const score = (await evaluate(toLoadout(baseLoadout, next), fastRuns)).avg;
-      if (score > currentScore) {
-        currentScore = score;
-        bestId = cand.id;
+      const fastScore = (await evaluate(toLoadout(baseLoadout, next), fastRuns)).avg;
+      if (fastScore > currentScore) {
+        const verifiedScore = useConfirm
+          ? (await evaluate(toLoadout(baseLoadout, next), confirmRuns)).avg
+          : fastScore;
+        if (verifiedScore > currentScore) {
+          currentScore = verifiedScore;
+          bestId = cand.id;
+        }
       }
     }
     current.items[slot] = bestId;
   }
+
+  if (!silent) console.log(`  [最終Pアイテム再最適化完了] 暫定平均スコア: ${currentScore}`);
   return current;
 }
 
@@ -388,26 +404,33 @@ async function optimizeDeck(
   subCardPool,
   passes,
   fastRuns,
-  silent = false
+  silent = false,
+  confirmRuns = fastRuns
 ) {
   let current = structuredClone(state);
-  let currentScore = (await evaluate(toLoadout(baseLoadout, current), fastRuns)).avg;
+  const useConfirm = confirmRuns > fastRuns;
+  let currentScore = (await evaluate(toLoadout(baseLoadout, current), useConfirm ? confirmRuns : fastRuns)).avg;
 
   for (let pass = 1; pass <= passes; pass++) {
     let improved = false;
 
     const itemStart = hasOwnItem ? 1 : 0;
-    for (let slot = itemStart; slot < 4; slot++) {
+    for (let slot = itemStart; slot < Math.min(4, current.items.length); slot++) {
       let bestId = current.items[slot];
       for (const cand of itemPool) {
         if (cand.id === current.items[slot] || current.items.includes(cand.id)) continue;
         const next = structuredClone(current);
         next.items[slot] = cand.id;
-        const score = (await evaluate(toLoadout(baseLoadout, next), fastRuns)).avg;
-        if (score > currentScore) {
-          currentScore = score;
-          bestId = cand.id;
-          improved = true;
+        const fastScore = (await evaluate(toLoadout(baseLoadout, next), fastRuns)).avg;
+        if (fastScore > currentScore) {
+          const verifiedScore = useConfirm
+            ? (await evaluate(toLoadout(baseLoadout, next), confirmRuns)).avg
+            : fastScore;
+          if (verifiedScore > currentScore) {
+            currentScore = verifiedScore;
+            bestId = cand.id;
+            improved = true;
+          }
         }
       }
       current.items[slot] = bestId;
@@ -424,11 +447,16 @@ async function optimizeDeck(
           const next = structuredClone(current);
           next.cards[slot] = cand.id;
           next.customs[slot] = {};
-          const score = (await evaluate(toLoadout(baseLoadout, next), fastRuns)).avg;
-          if (score > currentScore) {
-            currentScore = score;
-            bestId = cand.id;
-            improved = true;
+          const fastScore = (await evaluate(toLoadout(baseLoadout, next), fastRuns)).avg;
+          if (fastScore > currentScore) {
+            const verifiedScore = useConfirm
+              ? (await evaluate(toLoadout(baseLoadout, next), confirmRuns)).avg
+              : fastScore;
+            if (verifiedScore > currentScore) {
+              currentScore = verifiedScore;
+              bestId = cand.id;
+              improved = true;
+            }
           }
         }
         current.cards[slot] = bestId;
@@ -446,12 +474,17 @@ async function optimizeDeck(
         const next = structuredClone(current);
         next.cards[slot] = cand.id;
         next.customs[slot] = {};
-        const score = (await evaluate(toLoadout(baseLoadout, next), fastRuns)).avg;
-        if (score > currentScore) {
-          currentScore = score;
-          bestId = cand.id;
-          bestCustoms = {};
-          improved = true;
+        const fastScore = (await evaluate(toLoadout(baseLoadout, next), fastRuns)).avg;
+        if (fastScore > currentScore) {
+          const verifiedScore = useConfirm
+            ? (await evaluate(toLoadout(baseLoadout, next), confirmRuns)).avg
+            : fastScore;
+          if (verifiedScore > currentScore) {
+            currentScore = verifiedScore;
+            bestId = cand.id;
+            bestCustoms = {};
+            improved = true;
+          }
         }
       }
       current.cards[slot] = bestId;
@@ -465,11 +498,19 @@ async function optimizeDeck(
   return current;
 }
 
-async function optimizeCustomizations(baseLoadout, state, maxNormalCards, fastRuns, customMaxMap = DEFAULT_CUSTOM_MAX_OVERRIDES) {
+async function optimizeCustomizations(
+  baseLoadout,
+  state,
+  maxNormalCards,
+  fastRuns,
+  customMaxMap = DEFAULT_CUSTOM_MAX_OVERRIDES,
+  confirmRuns = fastRuns
+) {
   if (maxNormalCards <= 0) return state;
 
   let current = structuredClone(state);
-  let currentScore = (await evaluate(toLoadout(baseLoadout, current), fastRuns)).avg;
+  const useConfirm = confirmRuns > fastRuns;
+  let currentScore = (await evaluate(toLoadout(baseLoadout, current), useConfirm ? confirmRuns : fastRuns)).avg;
 
   const groups = [
     { name: "メイン", slots: [0, 1, 2, 3, 4, 5] },
@@ -509,10 +550,15 @@ async function optimizeCustomizations(baseLoadout, state, maxNormalCards, fastRu
 
           const next = structuredClone(current);
           next.customs[slot][cid] = curCount + 1;
-          const score = (await evaluate(toLoadout(baseLoadout, next), fastRuns)).avg;
-          if (score > bestScore) {
-            bestScore = score;
-            bestMove = { slot, cid };
+          const fastScore = (await evaluate(toLoadout(baseLoadout, next), fastRuns)).avg;
+          if (fastScore > bestScore) {
+            const verifiedScore = useConfirm
+              ? (await evaluate(toLoadout(baseLoadout, next), confirmRuns)).avg
+              : fastScore;
+            if (verifiedScore > bestScore) {
+              bestScore = verifiedScore;
+              bestMove = { slot, cid };
+            }
           }
         }
       }
@@ -681,6 +727,7 @@ async function runForStage(stageId, stageLabel, cfg) {
 
   const passes = cfg.search?.passes ?? 2;
   const fastRuns = cfg.search?.fastRuns ?? 20;
+  const confirmRuns = cfg.search?.confirmRuns ?? 150;
   const finalRuns = cfg.search?.finalRuns ?? 500;
   const includeR = cfg.search?.includeR ?? false;
   const maxCustomCards = cfg.search?.maxCustomPerCard ?? 2;
@@ -741,14 +788,26 @@ async function runForStage(stageId, stageLabel, cfg) {
       itemPool,
       subCardPool,
       passes,
-      fastRuns
+      fastRuns,
+      false,
+      confirmRuns
     );
-    const fullOptimized = await optimizeCustomizations(
+    const customOptimized = await optimizeCustomizations(
       idolLoadout,
       deckOptimized,
       maxCustomCards,
       fastRuns,
-      customMaxMap
+      customMaxMap,
+      confirmRuns
+    );
+    const fullOptimized = await optimizeItemsOnly(
+      idolLoadout,
+      customOptimized,
+      itemPool,
+      fastRuns,
+      confirmRuns,
+      ownItem ? 1 : 0,
+      false
     );
 
     const finalStats = await evaluate(toLoadout(idolLoadout, fullOptimized), finalRuns);
@@ -806,14 +865,26 @@ async function runForStage(stageId, stageLabel, cfg) {
           itemPool,
           [],
           passes,
-          fastRuns
+          fastRuns,
+          false,
+          confirmRuns
         );
-        const bothFull = await optimizeCustomizations(
+        const bothCustom = await optimizeCustomizations(
           idolLoadout,
           bothDeck,
           maxCustomCards,
           fastRuns,
-          customMaxMap
+          customMaxMap,
+          confirmRuns
+        );
+        const bothFull = await optimizeItemsOnly(
+          idolLoadout,
+          bothCustom,
+          itemPool,
+          fastRuns,
+          confirmRuns,
+          ownItem ? 1 : 0,
+          false
         );
         const bothStats = await evaluate(toLoadout(idolLoadout, bothFull), finalRuns);
 
