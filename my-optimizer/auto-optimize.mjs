@@ -310,6 +310,7 @@ function buildPlanPools(plan, includeR) {
   const itemPool = allItems.filter(
     (p) =>
       p.mode === "stage" &&
+      p.sourceType === "support" &&
       (p.plan === plan || p.plan === "free") &&
       p.pIdolId === null &&
       p.rarity !== "N" &&
