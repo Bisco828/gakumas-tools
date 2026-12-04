@@ -17,6 +17,7 @@ export default function HoldModal({ decision, onDecision, idolId }) {
     {
       HOLD_SELECTION: "selectCardsToHold",
       MOVE_TO_TOP_OF_DECK_SELECTION: "selectCardsToMoveToTopOfDeck",
+      GROW_SELECTION: "selectCardsToGrow",
     }[decision.type] ?? "selectCardsToMoveToHand";
 
   const toggleCard = (arrayIndex) => {
@@ -49,12 +50,13 @@ export default function HoldModal({ decision, onDecision, idolId }) {
                 <EntityIcon
                   type={EntityTypes.SKILL_CARD}
                   id={card.id}
+                  level={card.level}
                   customizations={card.c11n}
                   idolId={idolId}
                   size="fill"
                 />
               </div>
-              {SkillCards.getById(card.id).name}
+              {SkillCards.getAtLevel(card.id, card.level).name}
             </button>
           );
         })}

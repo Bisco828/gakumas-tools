@@ -1,7 +1,16 @@
 import { Customizations, SkillCards } from "gakumas-data";
 import { CARD_PILES, COST_FIELDS, S } from "../../constants";
 import EngineComponent from "../EngineComponent";
-import { getBaseId, getRand, shallowCopy, shuffle } from "../../utils";
+import {
+  cardIdOf,
+  getBaseId,
+  getRand,
+  hasCardId,
+  shallowCopy,
+  shuffle,
+  skillCardLogEntity,
+  skillCardOf,
+} from "../../utils";
 import { getTargetRuleCards } from "./targeting";
 import { normalizeEffect } from "../../normalizeEffect";
 
@@ -74,6 +83,9 @@ function collectActionNames(lines, nestedKey, skipReductions) {
         if (skipReductions && isReduction(action)) continue;
         const name = actionEffectName(action);
         if (name) names.add(name);
+        // のんびり is a 温存 state in game: a card that changes to のんびり is a
+        // 温存効果 card (休憩中のおやつ acts after のんびり屋さん).
+        if (name === "leisure") names.add("preservation");
       }
       if (entry[nestedKey]) walk(entry[nestedKey]);
     }
@@ -82,13 +94,15 @@ function collectActionNames(lines, nestedKey, skipReductions) {
   return names;
 }
 
-// Everything derived from a card's static data, keyed by (id, c11n).
+// Everything derived from a card's static data, keyed by (id, level, c11n).
 // cardMap entries are replaced (never mutated) on growth/upgrade, and c11n
 // objects come straight from the loadout config, so both are stable keys.
 const plainCardProfiles = new Map();
 const customizedCardProfiles = new WeakMap();
 
-function getCardProfile(id, c11n) {
+function getCardProfile({ id, level, c11n }) {
+  // A ++ card shares its + card's id, so it gets a key of its own.
+  const key = level == 2 ? `${id}++` : id;
   let byId = plainCardProfiles;
   if (c11n) {
     byId = customizedCardProfiles.get(c11n);
@@ -97,7 +111,7 @@ function getCardProfile(id, c11n) {
       customizedCardProfiles.set(c11n, byId);
     }
   }
-  let profile = byId.get(id);
+  let profile = byId.get(key);
   if (!profile) {
     profile = {
       lines: {},
@@ -108,7 +122,7 @@ function getCardProfile(id, c11n) {
       forceInitialHand: null,
       c11nNoLimit: null,
     };
-    byId.set(id, profile);
+    byId.set(key, profile);
   }
   return profile;
 }
@@ -130,14 +144,16 @@ export default class CardManager extends EngineComponent {
         this.getCardSourceType(state, state[S.usedCard]),
       cardRarity: (state) => this.getCardRarity(state, state[S.usedCard]),
       usedCardId: (state) =>
-        state[S.usedCard] != null && state[S.cardMap][state[S.usedCard]].id,
+        state[S.usedCard] != null &&
+        cardIdOf(state[S.cardMap][state[S.usedCard]]),
       usedCardBaseId: (state) =>
         state[S.usedCard] != null && state[S.cardMap][state[S.usedCard]].baseId,
       lastUsedCardType: (state) =>
         state[S.lastUsedCard] != null &&
-        SkillCards.getById(state[S.cardMap][state[S.lastUsedCard]].id).type,
+        skillCardOf(state[S.cardMap][state[S.lastUsedCard]]).type,
       movedCardId: (state) =>
-        state[S.movedCard] != null && state[S.cardMap][state[S.movedCard]].id,
+        state[S.movedCard] != null &&
+        cardIdOf(state[S.cardMap][state[S.movedCard]]),
       movedCardBaseId: (state) =>
         state[S.movedCard] != null &&
         state[S.cardMap][state[S.movedCard]].baseId,
@@ -262,6 +278,7 @@ export default class CardManager extends EngineComponent {
       (s, k) => this.getCardEffects(s, k),
       (s, k) => this.getCardCosts(s, k),
       (s, k) => this.getCardRarity(s, k),
+      (s, k, n, o) => this.selectCardsToGrow(s, k, n, o),
     );
   }
 
@@ -272,6 +289,14 @@ export default class CardManager extends EngineComponent {
       }
     }
     return null;
+  }
+
+  selectCardsToGrow(state, cards, num = 1, optional = false) {
+    if (state[S.nullifySelect]) return new Set();
+    if (!optional && cards.length <= num) return cards;
+    const candidates = [...cards];
+    const selectedIndices = this.engine.strategy.pickCardsToGrow(state, candidates, num, optional);
+    return new Set(selectedIndices.map((i) => candidates[i]));
   }
 
   // State initialization
@@ -304,11 +329,13 @@ export default class CardManager extends EngineComponent {
       const cards = configs[c].idol.cards.concat(
         configs[c].defaultCardIds.map((id) => ({ id })),
       );
-      const cardMap = cards.map(({ id, customizations }) => {
+      const cardMap = cards.map(({ id, level, customizations }) => {
         const card = {
           id,
-          baseId: getBaseId(SkillCards.getById(id)),
+          baseId: getBaseId(SkillCards.getAtLevel(id, level)),
         };
+        // A ++ card in the loadout: only an in-game replay supplies one.
+        if (level == 2) card.level = 2;
         if (customizations && Object.keys(customizations).length) {
           card.c11n = customizations;
         }
@@ -353,7 +380,7 @@ export default class CardManager extends EngineComponent {
   profileOf(state, card) {
     const entry = state[S.cardMap][card];
     if (this.profiledEntries[card] === entry) return this.profiles[card];
-    const profile = getCardProfile(entry.id, entry.c11n);
+    const profile = getCardProfile(entry);
     this.profiledEntries[card] = entry;
     this.profiles[card] = profile;
     return profile;
@@ -362,9 +389,10 @@ export default class CardManager extends EngineComponent {
   isForceInitialHand(state, card) {
     const profile = this.profileOf(state, card);
     if (profile.forceInitialHand === null) {
-      const { id, c11n } = state[S.cardMap][card];
+      const entry = state[S.cardMap][card];
+      const { c11n } = entry;
       profile.forceInitialHand = !!(
-        SkillCards.getById(id).forceInitialHand ||
+        skillCardOf(entry).forceInitialHand ||
         (c11n &&
           Object.keys(c11n)
             .filter((k) => c11n[k])
@@ -389,8 +417,9 @@ export default class CardManager extends EngineComponent {
     return lines;
   }
 
-  computeLines({ id, c11n }, attribute) {
-    const skillCard = SkillCards.getById(id);
+  computeLines(entry, attribute) {
+    const { c11n } = entry;
+    const skillCard = skillCardOf(entry);
     let attr = skillCard[attribute] || [];
     if (!c11n || !Object.keys(c11n).length) return attr;
 
@@ -488,20 +517,20 @@ export default class CardManager extends EngineComponent {
 
   getCardSourceType(state, card) {
     if (card == null) return null;
-    const skillCard = SkillCards.getById(state[S.cardMap][card].id);
+    const skillCard = skillCardOf(state[S.cardMap][card]);
     return skillCard.sourceType;
   }
 
   getCardRarity(state, card) {
     if (card == null) return null;
-    const skillCard = SkillCards.getById(state[S.cardMap][card].id);
+    const skillCard = skillCardOf(state[S.cardMap][card]);
     return skillCard.rarity;
   }
 
   // Card usability
 
   isCardUsable(state, card) {
-    const skillCard = SkillCards.getById(state[S.cardMap][card].id);
+    const skillCard = skillCardOf(state[S.cardMap][card]);
 
     if (state[S.noCardUseTurns]) return false;
     if (state[S.noActiveTurns] && skillCard.type == "active") return false;
@@ -540,12 +569,12 @@ export default class CardManager extends EngineComponent {
     const usingFree = state[S.freeCardUses] > 0;
     const usingPaid = state[S.paidCardUses] > 0;
     const pileIndex = state[pile].indexOf(card);
-    const skillCard = SkillCards.getById(state[S.cardMap][card].id);
+    const skillCard = skillCardOf(state[S.cardMap][card]);
 
-    this.logger.log(state, "entityStart", {
-      type: "skillCard",
-      id: skillCard.id,
-    });
+    // The card as played: スキルカードサポート's raise is undone before the
+    // use ends, so entityEnd names it as it was here.
+    const logEntity = skillCardLogEntity(state[S.cardMap][card]);
+    this.logger.log(state, "entityStart", logEntity);
 
     this.logger.debug("Using card", skillCard.id, skillCard.name);
 
@@ -595,6 +624,12 @@ export default class CardManager extends EngineComponent {
       state[S.cardUsesRemaining]--;
     }
 
+    // Growth a card makes as this one is used (第一印象) reaches the copy in
+    // the deck, not this play: an H.I.F R1 replay plays アンダンテ+ with
+    // 羽もじゃ（黄）'s +12 only, then 第一印象 grows it. Other growth
+    // (P-items, stages) still reaches this play, as before.
+    const outerInPlay = this.inPlay;
+    this.inPlay = { card, entry: state[S.cardMap][card], cardGrown: false };
     this.engine.effectManager.triggerEffectsForPhase(
       state,
       "cardUsed",
@@ -614,6 +649,11 @@ export default class CardManager extends EngineComponent {
       );
     }
 
+    const inPlay = this.inPlay;
+    this.inPlay = outerInPlay;
+    const deckEntry = state[S.cardMap][card];
+    if (inPlay.cardGrown) state[S.cardMap][card] = inPlay.entry;
+
     if (!skipActions) {
       const actions = this.getLines(state, card, "actions");
       state[S.phase] = "processCard";
@@ -627,6 +667,10 @@ export default class CardManager extends EngineComponent {
       state[S.phase] = undefined;
     }
 
+    if (inPlay.cardGrown && state[S.cardMap][card] === inPlay.entry) {
+      state[S.cardMap][card] = deckEntry;
+    }
+
     state[S.cardsUsed]++;
     state[S.turnCardsUsed]++;
     if (skillCard.type == "active") {
@@ -635,6 +679,12 @@ export default class CardManager extends EngineComponent {
 
     const beforeCardUsedState = conditionState;
     conditionState = shallowCopy(state);
+
+    // スキルカードサポート raises a card for this one use: once used it is
+    // back at its own level. Seen in the game: an H.I.F R2 replay plays
+    // 手を伸ばした先に+ raised to ++, then 不屈の輝き+ grows
+    // 「手を伸ばした先に+」 and its 再演 plays the + card's numbers.
+    this.revertSupportUpgrade(state, card);
 
     if (state[S.thisCardHeld]) {
       state[S.thisCardHeld] = false;
@@ -682,10 +732,7 @@ export default class CardManager extends EngineComponent {
     state[S.lastUsedCard] = state[S.usedCard];
     state[S.usedCard] = null;
 
-    this.logger.log(state, "entityEnd", {
-      type: "skillCard",
-      id: skillCard.id,
-    });
+    this.logger.log(state, "entityEnd", logEntity);
 
     // Free uses don't consume cardUsesRemaining, so they can't end the
     // turn — mirror legacy to keep parity across free-use chains (e.g.
@@ -706,9 +753,30 @@ export default class CardManager extends EngineComponent {
       const orig = state[S.cardMap][cards[i]];
       const card = { ...orig, growth: { ...orig.growth } };
       state[S.cardMap][cards[i]] = card;
-      this.engine.executor.executeGrowthActions(card.growth, actions);
-      this.logger.log(state, "growth", { type: "skillCard", id: card.id });
+      this.engine.executor.executeGrowthActions(state, cards[i], actions);
+      this.logger.log(state, "growth", skillCardLogEntity(card));
+      this.growInPlay(state, cards[i], actions);
     }
+  }
+
+  // While a card is being used, growth reaching it is kept apart for its
+  // play: a card's growth (from a skill card's effect) is left out of it.
+  growInPlay(state, card, actions) {
+    const inPlay = this.inPlay;
+    if (!inPlay || inPlay.card !== card) return;
+    const type = state[S.triggeredEffect]?.source?.type;
+    if (type === "skillCard" || type === "skillCardEffect") {
+      inPlay.cardGrown = true;
+      return;
+    }
+    const deckEntry = state[S.cardMap][card];
+    state[S.cardMap][card] = {
+      ...inPlay.entry,
+      growth: { ...inPlay.entry.growth },
+    };
+    this.engine.executor.executeGrowthActions(state, card, actions);
+    inPlay.entry = state[S.cardMap][card];
+    state[S.cardMap][card] = deckEntry;
   }
 
   drawCard(state) {
@@ -726,12 +794,9 @@ export default class CardManager extends EngineComponent {
 
     this.logger.debug(
       "Drew card",
-      SkillCards.getById(state[S.cardMap][card].id).name,
+      skillCardOf(state[S.cardMap][card]).name,
     );
-    this.logger.log(state, "drawCard", {
-      type: "skillCard",
-      id: state[S.cardMap][card].id,
-    });
+    this.logger.log(state, "drawCard", skillCardLogEntity(state[S.cardMap][card]));
   }
 
   recycleDiscards(state) {
@@ -746,7 +811,7 @@ export default class CardManager extends EngineComponent {
   }
 
   isUpgradable(state, card) {
-    const skillCard = SkillCards.getById(state[S.cardMap][card].id);
+    const skillCard = skillCardOf(state[S.cardMap][card]);
     return (
       !skillCard.upgraded &&
       skillCard.type != "trouble" &&
@@ -759,8 +824,60 @@ export default class CardManager extends EngineComponent {
     // shared-by-reference with parent states via cloneValue's shallow
     // clone.
     const orig = state[S.cardMap][card];
-    state[S.cardMap][card] = { ...orig, id: orig.id + 1 };
+    state[S.cardMap][card] = { ...orig, id: orig.id + 1, upgradedInStage: true };
     state[S.turnCardsUpgraded]++;
+  }
+
+  // レッスン中強化 of a whole hand (フレッシュビネガー, 発動予約) also raises a
+  // + card to ++, but only a copy whose + came from スキルカードサポート in
+  // this stage (the support badge) and that no レッスン中強化 has raised yet.
+  // Seen in the game: run #18 F02–F04 (アピールの基本+, 手拍子+, 可愛い仕草+,
+  // each with the badge, to ++), run #16 F04 (発動予約: 200%スマイル to ++,
+  // the deck's 手拍子+ stays +), run #18 初めての未来+ and run #11
+  // 紅葉ランニング+ (deck +) stay +, and run #10 F02's second ビネガー leaves
+  // the cards the first one raised.
+  upgradeToPlusPlus(state, card) {
+    const orig = state[S.cardMap][card];
+    if (!orig.supportUpgraded || orig.upgradedInStage) return false;
+    if (orig.level == 2 || !SkillCards.getPlusPlus(orig.id)) return false;
+    // A レッスン中強化 is the card's own: it stays after use.
+    const { supportBaseId, ...rest } = orig;
+    state[S.cardMap][card] = { ...rest, level: 2, upgradedInStage: true };
+    state[S.turnCardsUpgraded]++;
+    return true;
+  }
+
+  // スキルカードサポート: raises a card one level (base to +, + to ++).
+  // Returns false when there is no next level here: a ++ card, or a + card
+  // whose ++ hasn't been read from the game yet. Whether it counts toward
+  // turnCardsUpgraded hasn't been seen in the game, so it doesn't.
+  supportUpgrade(state, card) {
+    const orig = state[S.cardMap][card];
+    const skillCard = skillCardOf(orig);
+    let next;
+    if (!skillCard.upgraded) {
+      if (!this.isUpgradable(state, card)) return false;
+      next = { id: orig.id + 1 };
+    } else {
+      if (orig.level == 2 || !SkillCards.getPlusPlus(orig.id)) return false;
+      next = { level: 2 };
+    }
+    state[S.cardMap][card] = {
+      ...orig,
+      ...next,
+      supportUpgraded: true,
+      supportBaseId: orig.supportBaseId ?? orig.id,
+    };
+    return true;
+  }
+
+  // Undoes スキルカードサポート's raise: the card is back at its own level
+  // (its own id, and never ++: スキルカードサポート doesn't raise a ++ card).
+  revertSupportUpgrade(state, card) {
+    const raised = state[S.cardMap][card];
+    if (raised.supportBaseId === undefined) return;
+    const { supportBaseId, supportUpgraded, level, ...rest } = raised;
+    state[S.cardMap][card] = { ...rest, id: supportBaseId };
   }
 
   discardHand(state) {
@@ -773,6 +890,8 @@ export default class CardManager extends EngineComponent {
     for (let i = 0; i < state[S.handCards].length; i++) {
       if (this.isUpgradable(state, state[S.handCards][i])) {
         this.upgrade(state, state[S.handCards][i]);
+      } else {
+        this.upgradeToPlusPlus(state, state[S.handCards][i]);
       }
     }
     this.logger.log(state, "upgradeHand");
@@ -798,10 +917,7 @@ export default class CardManager extends EngineComponent {
     const randomCard =
       unupgradedCards[Math.floor(getRand() * unupgradedCards.length)];
     this.upgrade(state, randomCard);
-    this.logger.log(state, "upgradeRandomCardInHand", {
-      type: "skillCard",
-      id: state[S.cardMap][randomCard].id,
-    });
+    this.logger.log(state, "upgradeRandomCardInHand", skillCardLogEntity(state[S.cardMap][randomCard]));
   }
 
   addRandomUpgradedCardToHand(state, rarities = ["R", "SR", "SSR"]) {
@@ -902,7 +1018,7 @@ export default class CardManager extends EngineComponent {
       for (let i = 0; i < state[pile].length; i++) {
         const cardIdx = state[pile][i];
         const card = state[S.cardMap][cardIdx];
-        if (exact && card.id == cardId) {
+        if (exact && hasCardId(card, cardId)) {
           matchingCards.push({ pile, index: i, cardIdx });
         } else if (!exact && card.baseId == cardId) {
           matchingCards.push({ pile, index: i, cardIdx });
@@ -919,10 +1035,7 @@ export default class CardManager extends EngineComponent {
     state[S.movedCard] = pick.cardIdx;
     this.engine.effectManager.triggerEffectsForPhase(state, "cardMovedToHand");
 
-    this.logger.log(state, "moveCardToHand", {
-      type: "skillCard",
-      id: state[S.cardMap][pick.cardIdx].id,
-    });
+    this.logger.log(state, "moveCardToHand", skillCardLogEntity(state[S.cardMap][pick.cardIdx]));
   }
 
   moveCardToHandFromDeckOrDiscards(state, cardId, exact) {
@@ -933,7 +1046,7 @@ export default class CardManager extends EngineComponent {
       for (let i = 0; i < state[pile].length; i++) {
         const cardIdx = state[pile][i];
         const card = state[S.cardMap][cardIdx];
-        if (exact && card.id == cardId) {
+        if (exact && hasCardId(card, cardId)) {
           matchingCards.push({ pile, index: i, cardIdx });
         } else if (!exact && card.baseId == cardId) {
           matchingCards.push({ pile, index: i, cardIdx });
@@ -950,10 +1063,7 @@ export default class CardManager extends EngineComponent {
     state[S.movedCard] = pick.cardIdx;
     this.engine.effectManager.triggerEffectsForPhase(state, "cardMovedToHand");
 
-    this.logger.log(state, "moveCardToHand", {
-      type: "skillCard",
-      id: state[S.cardMap][pick.cardIdx].id,
-    });
+    this.logger.log(state, "moveCardToHand", skillCardLogEntity(state[S.cardMap][pick.cardIdx]));
   }
 
   // Hold actions
@@ -964,10 +1074,7 @@ export default class CardManager extends EngineComponent {
     // doesn't end up duplicated across piles.
     if (card != null && !state[S.heldCards].includes(card)) {
       state[S.heldCards].push(card);
-      this.logger.log(state, "holdCard", {
-        type: "skillCard",
-        id: state[S.cardMap][card].id,
-      });
+      this.logger.log(state, "holdCard", skillCardLogEntity(state[S.cardMap][card]));
 
       state[S.movedCard] = card;
       this.engine.effectManager.triggerEffectsForPhase(state, "cardMovedToHeld");
@@ -978,10 +1085,7 @@ export default class CardManager extends EngineComponent {
     while (state[S.heldCards].length > 2) {
       const discardedCard = state[S.heldCards].shift();
       state[S.discardedCards].push(discardedCard);
-      this.logger.log(state, "discardCard", {
-        type: "skillCard",
-        id: state[S.cardMap][discardedCard].id,
-      });
+      this.logger.log(state, "discardCard", skillCardLogEntity(state[S.cardMap][discardedCard]));
     }
   }
 
@@ -1019,10 +1123,7 @@ export default class CardManager extends EngineComponent {
         "cardMovedToHand",
       );
 
-      this.logger.log(state, "moveCardToHand", {
-        type: "skillCard",
-        id: state[S.cardMap][card].id,
-      });
+      this.logger.log(state, "moveCardToHand", skillCardLogEntity(state[S.cardMap][card]));
     }
   }
 
@@ -1056,10 +1157,7 @@ export default class CardManager extends EngineComponent {
             state,
             "cardMovedToHand",
           );
-          this.logger.log(state, "moveCardToHand", {
-            type: "skillCard",
-            id: state[S.cardMap][cardIdx].id,
-          });
+          this.logger.log(state, "moveCardToHand", skillCardLogEntity(state[S.cardMap][cardIdx]));
           break;
         }
       }
@@ -1200,10 +1298,7 @@ export default class CardManager extends EngineComponent {
     const pick = candidates[Math.floor(getRand() * candidates.length)];
     state[pick.pile].splice(pick.index, 1);
     state[S.removedCards].push(pick.cardIdx);
-    this.logger.log(state, "removeCard", {
-      type: "skillCard",
-      id: state[S.cardMap][pick.cardIdx].id,
-    });
+    this.logger.log(state, "removeCard", skillCardLogEntity(state[S.cardMap][pick.cardIdx]));
   }
 
   // UNVERIFIED: which piles 全て除外 reaches is not yet checked against a
@@ -1218,10 +1313,7 @@ export default class CardManager extends EngineComponent {
         if (!targetCards.has(cardIdx)) continue;
         state[pile].splice(i, 1);
         state[S.removedCards].push(cardIdx);
-        this.logger.log(state, "removeCard", {
-          type: "skillCard",
-          id: state[S.cardMap][cardIdx].id,
-        });
+        this.logger.log(state, "removeCard", skillCardLogEntity(state[S.cardMap][cardIdx]));
       }
     }
   }
@@ -1248,10 +1340,7 @@ export default class CardManager extends EngineComponent {
         state,
         "cardMovedToHand",
       );
-      this.logger.log(state, "moveCardToHand", {
-        type: "skillCard",
-        id: state[S.cardMap][pick.cardIdx].id,
-      });
+      this.logger.log(state, "moveCardToHand", skillCardLogEntity(state[S.cardMap][pick.cardIdx]));
     }
   }
 
@@ -1271,16 +1360,15 @@ export default class CardManager extends EngineComponent {
       state[pick.pile].splice(pick.index, 1);
       state[S.deckCards].push(pick.cardIdx);
       state[S.movedCard] = pick.cardIdx;
-      this.logger.log(state, "moveCardToTopOfDeck", {
-        type: "skillCard",
-        id: state[S.cardMap][pick.cardIdx].id,
-      });
+      this.logger.log(state, "moveCardToTopOfDeck", skillCardLogEntity(state[S.cardMap][pick.cardIdx]));
     }
   }
 
   // The bottom of the deck is index 0 (cards are drawn from the end).
-  // UNVERIFIED: which piles this reaches, and the order the cards end up
-  // in, are not yet checked against a capture.
+  // Verified for 除外 (Idol Road 美鈴 STAGE 10, moveAllToBottomOfDeck[removed]):
+  // the moved cards are drawn in the order they went to 除外, first-removed
+  // first, after the cards already in the deck.
+  // UNVERIFIED: which other piles this reaches, and their order.
   moveAllToBottomOfDeckByTarget(state, targetRule) {
     const targetCards = this.getTargetRuleCards(state, targetRule, null);
     const piles = [S.handCards, S.deckCards, S.discardedCards, S.removedCards];
@@ -1295,13 +1383,11 @@ export default class CardManager extends EngineComponent {
       state[pile] = kept;
     }
     if (!moved.length) return;
-    state[S.deckCards] = moved.concat(state[S.deckCards]);
+    // moved is in pile order, so the first-removed goes nearest the top.
+    state[S.deckCards] = [...moved].reverse().concat(state[S.deckCards]);
     for (const cardIdx of moved) {
       state[S.movedCard] = cardIdx;
-      this.logger.log(state, "moveCardToBottomOfDeck", {
-        type: "skillCard",
-        id: state[S.cardMap][cardIdx].id,
-      });
+      this.logger.log(state, "moveCardToBottomOfDeck", skillCardLogEntity(state[S.cardMap][cardIdx]));
     }
   }
 
@@ -1326,10 +1412,7 @@ export default class CardManager extends EngineComponent {
       if (original == null) continue;
       state[S.cardMap].push({ ...original });
       state[S.deckCards].unshift(state[S.cardMap].length - 1);
-      this.logger.log(state, "addCardToBottomOfDeck", {
-        type: "skillCard",
-        id: original.id,
-      });
+      this.logger.log(state, "addCardToBottomOfDeck", skillCardLogEntity(original));
     }
   }
 
@@ -1358,10 +1441,7 @@ export default class CardManager extends EngineComponent {
         pile.splice(pileIndex, 1);
         state[S.deckCards].push(cardIdx);
         state[S.movedCard] = cardIdx;
-        this.logger.log(state, "moveCardToTopOfDeck", {
-          type: "skillCard",
-          id: state[S.cardMap][cardIdx].id,
-        });
+        this.logger.log(state, "moveCardToTopOfDeck", skillCardLogEntity(state[S.cardMap][cardIdx]));
         break;
       }
     }
@@ -1462,10 +1542,7 @@ export default class CardManager extends EngineComponent {
         "cardMovedToHand",
       );
 
-      this.logger.log(state, "moveCardToHand", {
-        type: "skillCard",
-        id: state[S.cardMap][pick.cardIdx].id,
-      });
+      this.logger.log(state, "moveCardToHand", skillCardLogEntity(state[S.cardMap][pick.cardIdx]));
     }
   }
 
@@ -1475,7 +1552,7 @@ export default class CardManager extends EngineComponent {
       for (let i = 0; i < state[pile].length; i++) {
         const cardIdx = state[pile][i];
         const card = state[S.cardMap][cardIdx];
-        if (exact && card.id == cardId) {
+        if (exact && hasCardId(card, cardId)) {
           matchingCards.push({ pile, index: i, cardIdx });
         } else if (!exact && card.baseId == cardId) {
           matchingCards.push({ pile, index: i, cardIdx });
@@ -1491,10 +1568,7 @@ export default class CardManager extends EngineComponent {
 
     state[S.movedCard] = pick.cardIdx;
 
-    this.logger.log(state, "moveCardToTopOfDeck", {
-      type: "skillCard",
-      id: state[S.cardMap][pick.cardIdx].id,
-    });
+    this.logger.log(state, "moveCardToTopOfDeck", skillCardLogEntity(state[S.cardMap][pick.cardIdx]));
   }
 
   moveToTopOfDeckByTarget(state, targetRule, num = 1) {
@@ -1511,10 +1585,7 @@ export default class CardManager extends EngineComponent {
       this.moveCardBetweenPiles(state, pick, S.deckCards, candidates);
       state[S.movedCard] = pick.cardIdx;
 
-      this.logger.log(state, "moveCardToTopOfDeck", {
-        type: "skillCard",
-        id: state[S.cardMap][pick.cardIdx].id,
-      });
+      this.logger.log(state, "moveCardToTopOfDeck", skillCardLogEntity(state[S.cardMap][pick.cardIdx]));
     }
   }
 
@@ -1537,10 +1608,7 @@ export default class CardManager extends EngineComponent {
       );
       state[S.deckCards].splice(insertIndex, 0, pick.cardIdx);
 
-      this.logger.log(state, "moveCardToDeckAtRandom", {
-        type: "skillCard",
-        id: state[S.cardMap][pick.cardIdx].id,
-      });
+      this.logger.log(state, "moveCardToDeckAtRandom", skillCardLogEntity(state[S.cardMap][pick.cardIdx]));
     }
   }
 }

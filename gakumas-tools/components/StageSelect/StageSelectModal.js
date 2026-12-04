@@ -1,6 +1,9 @@
-import { useContext, useState } from "react";
+import { useContext, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Stages } from "gakumas-data";
+import { IdolRoad, ProduceExams, Stages } from "gakumas-data";
+import { getProduceExamStage } from "gakumas-loadout";
+import { IdolConfig } from "gakumas-engine";
+import Alert from "@/components/Alert";
 import ButtonGroup from "@/components/ButtonGroup";
 import Modal from "@/components/Modal";
 import StageCustomizer from "@/components/StageCustomizer";
@@ -19,6 +22,10 @@ const stagesByType = allStages.reduce((acc, stage) => {
   acc[stage.type].push(stage);
   return acc;
 }, {});
+// Produce exams live outside Stages; list them under their own tab.
+stagesByType.produceExam = ProduceExams.getAll().map((exam) =>
+  getProduceExamStage(exam.id),
+);
 
 export default function StageSelectModal() {
   const t = useTranslations("StageSelectModal");
@@ -31,10 +38,11 @@ export default function StageSelectModal() {
     ...(stagesByType.idolRoad
       ? [{ value: "idolRoad", label: t("idolRoad") }]
       : []),
+    { value: "produceExam", label: t("produceExam") },
     { value: "custom", label: t("custom") },
   ];
 
-  const { selectStage, stage } = useContext(LoadoutContext);
+  const { loadout, selectStage, stage } = useContext(LoadoutContext);
   const { closeModal } = useContext(ModalContext);
   const [stageType, setStageType] = useState(
     stage?.id == "custom" ? "custom" : stage?.type || "contest",
@@ -45,7 +53,17 @@ export default function StageSelectModal() {
     closeModal();
   }
 
-  const stages = stagesByType[stageType] || [];
+  // An Idol Road lists only the stages of the loadout P-idol's road. With
+  // no P-idol, or one whose road isn't known yet, every stage is listed.
+  const roadStageIds = useMemo(
+    () => IdolRoad.getStageIds(new IdolConfig(loadout).pIdolId),
+    [loadout],
+  );
+
+  let stages = stagesByType[stageType] || [];
+  if (stageType == "idolRoad" && roadStageIds) {
+    stages = stages.filter((s) => roadStageIds.includes(s.id));
+  }
 
   return (
     <Modal>
@@ -54,6 +72,7 @@ export default function StageSelectModal() {
         selected={stageType}
         options={STAGE_TYPE_OPTIONS}
         onChange={setStageType}
+        wrap
       />
       {stageType == "custom" ? (
         <div className={styles.customizer}>
@@ -64,6 +83,9 @@ export default function StageSelectModal() {
         </div>
       ) : (
         <div className={styles.stageList}>
+          {stageType == "idolRoad" && !stages.length && (
+            <Alert>{t("idolRoadNone")}</Alert>
+          )}
           {stages.map((option, i) => (
             <button
               key={option.id}

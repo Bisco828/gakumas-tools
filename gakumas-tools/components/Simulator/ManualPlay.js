@@ -10,6 +10,7 @@ export default function ManualPlay({
   pendingDecision,
   onDecision,
   idolId,
+  topHref = "#simulator_loadout",
 }) {
   const structuredLogs = useMemo(() => structureLogs(logs), [logs]);
 
@@ -24,7 +25,7 @@ export default function ManualPlay({
             onDecision={onDecision}
           />
 
-          <a className={styles.toTop} href="#simulator_loadout">
+          <a className={styles.toTop} href={topHref}>
             Top
             <FaCircleArrowUp />
           </a>
@@ -35,6 +36,7 @@ export default function ManualPlay({
         "MOVE_TO_HAND_SELECTION",
         "MOVE_TO_TOP_OF_DECK_SELECTION",
         "USE_CARD_FREE_SELECTION",
+        "GROW_SELECTION",
       ].includes(pendingDecision?.type) && (
         <HoldModal
           decision={pendingDecision}

@@ -1,4 +1,5 @@
 import SKILL_CARDS from "../csv/skill_cards.csv";
+import PLUS_PLUS_CARDS from "../csv/skill_cards_plus_plus.csv";
 import { getSkillCardContestPower } from "../utils/contestPower";
 import { deserializeEffectSequence } from "../utils/effects";
 import { lazyParse } from "../utils/lazyParse";
@@ -23,7 +24,35 @@ const parsed = lazyParse(SKILL_CARDS, (skillCard) => {
   skillCard.effects = deserializeEffectSequence(skillCard.effects);
 });
 
+// ++ cards (skill_cards_plus_plus.csv) have no id of their own in the game:
+// a ++ card is its + card raised one more level, which スキルカードサポート
+// does only inside a lesson or exam. So a ++ row's id is its + card's id, and
+// it is found by (id, level 2), never by id alone: getById never returns one,
+// and getAll/getFiltered never list them, so card pickers, images and the
+// classifiers don't see them.
+PLUS_PLUS_CARDS.forEach((skillCard) => {
+  skillCard._type = "skillCard";
+  skillCard.availableCustomizations = [];
+  skillCard.limit = skillCard.limit || null;
+  skillCard.pIdolId = skillCard.pIdolId || null;
+  skillCard.upgradeLevel = 2;
+  skillCard.contestPower = getSkillCardContestPower(skillCard);
+});
+
+const parsedPlusPlus = lazyParse(PLUS_PLUS_CARDS, (skillCard) => {
+  skillCard.conditions = deserializeEffectSequence(skillCard.conditions);
+  skillCard.cost = deserializeEffectSequence(skillCard.cost);
+  skillCard.actions = deserializeEffectSequence(skillCard.actions);
+  skillCard.effects = deserializeEffectSequence(skillCard.effects);
+});
+
 const SKILL_CARDS_BY_ID = SKILL_CARDS.reduce((acc, cur) => {
+  acc[cur.id] = cur;
+  return acc;
+}, Object.create(null));
+
+// Keyed by the + card's id, which is the ++ row's own id.
+const PLUS_PLUS_BY_PLUS_ID = PLUS_PLUS_CARDS.reduce((acc, cur) => {
   acc[cur.id] = cur;
   return acc;
 }, Object.create(null));
@@ -33,8 +62,25 @@ class SkillCards {
     return parsed.all();
   }
 
+  // The base or + card with this id. Never a ++ card: use getAtLevel.
   static getById(id) {
     return parsed.one(SKILL_CARDS_BY_ID[id]);
+  }
+
+  // The card with this id at a level: level 2 is the ++ card of the + card
+  // with this id (null if the game has none, or the id isn't a + card);
+  // anything else (undefined, 0, 1) is getById(id). A separate name rather
+  // than a second getById argument, because getById is passed to .map(),
+  // which would hand it the index as the level.
+  static getAtLevel(id, level) {
+    if (level == 2) return SkillCards.getPlusPlus(id);
+    return SkillCards.getById(id);
+  }
+
+  // The ++ card スキルカードサポート turns this + card into, if the game has one.
+  static getPlusPlus(id) {
+    const skillCard = PLUS_PLUS_BY_PLUS_ID[id];
+    return skillCard ? parsedPlusPlus.one(skillCard) : null;
   }
 
   static getFiltered({

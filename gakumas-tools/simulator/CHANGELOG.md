@@ -16,6 +16,33 @@ All notable changes to the contest simulator will be documented in this file.
 
 
 
+## 2026-12-03
+
+- Add contest season 57 preview
+- Add Explore: try skill cards and P-items in your loadout's slots, ranked by the simulator's auto-play
+- Explore can also try every pair of your saved memories in the two memory slots (signed in)
+- Explore can add the skill cards and P-items of your saved memories as candidates (signed in)
+- Explore can add every SSR and SR card and P-item of the plan as candidates, and searches large candidate lists faster
+
+## 2026-11-28
+
+- Fix カスタマイズ name 消費軽減+ to 消費体力減少+
+
+## 2026-11-27
+
+- Update unbalance tsubame
+- Update unbalance mao
+- Update unbalance support card 勝たしてもらうで！
+- Add unbalance tsubame portrait
+- Add unbalance mao portrait
+- Fix 勝たしてもらうで！ and 噛み合わない理屈 effects starting before the card is used
+
+## 2026-11-26
+
+- Preview unbalance support card 勝たしてもらうで！
+- Set costs of 噛み合わないプライド+ and 噛み合わない理屈+ from the announcement
+- Exam P-drinks: auto turns (planned before the runs), and drinks in manual play
+
 ## 2026-11-20
 
 - Add uijin ume portrait
@@ -28,6 +55,7 @@ All notable changes to the contest simulator will be documented in this file.
 - Add akogare wo daite ippozutsu kanae portrait
 - Add preview of unbalance tsubame
 - Add preview of unbalance mao
+- Fix Maigo no Oyobidashi welfare status
 
 ## 2026-11-19
 

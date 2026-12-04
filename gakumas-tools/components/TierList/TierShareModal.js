@@ -2,9 +2,11 @@ import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { FaCheck, FaCopy, FaDownload, FaXTwitter } from "react-icons/fa6";
 import Button from "@/components/Button";
+import CommunityPublish from "@/components/CommunityTierList/CommunityPublish";
 import Loader from "@/components/Loader";
 import Modal from "@/components/Modal";
 import c from "@/utils/classNames";
+import { countUse } from "@/utils/countUse";
 import { EntityTypes } from "@/utils/entities";
 import styles from "./TierShareModal.module.scss";
 
@@ -26,6 +28,7 @@ function TierShareModal({ type, onClose }) {
 
   useEffect(() => {
     setShareUrl(window.location.href);
+    countUse("tierShareOpened");
   }, []);
 
   useEffect(() => () => clearTimeout(copyTimerRef.current), []);
@@ -33,6 +36,7 @@ function TierShareModal({ type, onClose }) {
   const copy = useCallback(async () => {
     try {
       await navigator.clipboard.writeText(shareUrl);
+      countUse("tierLinkCopied");
       setCopied(true);
       clearTimeout(copyTimerRef.current);
       copyTimerRef.current = setTimeout(() => setCopied(false), 2000);
@@ -56,6 +60,7 @@ function TierShareModal({ type, onClose }) {
       a.download = `tier-list-${SLUG_BY_TYPE[type] || "list"}.png`;
       document.body.appendChild(a);
       a.click();
+      countUse("tierImageDownloaded");
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 0);
     } catch (e) {
@@ -73,6 +78,7 @@ function TierShareModal({ type, onClose }) {
     const url = `https://twitter.com/intent/tweet?text=${encodeURIComponent(
       text,
     )}&url=${encodeURIComponent(shareUrl)}`;
+    countUse("tierSharedToX");
     window.open(url, "_blank");
   }, [type, shareUrl, t, tDex]);
 
@@ -124,6 +130,7 @@ function TierShareModal({ type, onClose }) {
         </Button>
       </div>
       {error && <p className={styles.error}>{error}</p>}
+      <CommunityPublish type={type} />
     </Modal>
   );
 }

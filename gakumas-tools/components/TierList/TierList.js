@@ -30,6 +30,7 @@ import c from "@/utils/classNames";
 import NavigationGuardContext from "@/contexts/NavigationGuardContext";
 import {
   EMPTY_LIST,
+  compareLists,
   decodeList,
   encodeList,
   isDefaultList,
@@ -37,13 +38,38 @@ import {
 import EntityPool, { POOL_ID } from "./EntityPool";
 import TierListPickerModal from "./TierListPickerModal";
 import TierRow from "./TierRow";
+import CommunityTierList from "@/components/CommunityTierList";
 import TierShareModal from "./TierShareModal";
+import { countUse } from "@/utils/countUse";
+import { reportShareUse } from "@/utils/shareUse";
 import { AVAILABLE_RANKS, sortRanks } from "./ranks";
 import styles from "./TierList.module.scss";
 
 function findContainer(list, pickedById, id) {
   if (list.tiers.includes(id)) return id;
   return pickedById[id] ?? POOL_ID;
+}
+
+const storageKey = (type) => `tierList:${type}`;
+
+function readSaved(type) {
+  try {
+    return decodeList(window.localStorage.getItem(storageKey(type)));
+  } catch {
+    return null;
+  }
+}
+
+function writeSaved(type, list) {
+  try {
+    if (isDefaultList(list)) {
+      window.localStorage.removeItem(storageKey(type));
+    } else {
+      window.localStorage.setItem(storageKey(type), encodeList(list));
+    }
+  } catch {
+    // Storage can be full or blocked; the list still lives in the URL.
+  }
 }
 
 function TierList({ type }) {
@@ -62,19 +88,81 @@ function TierList({ type }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // The shared list this page was loaded with, as the server counted its
+  // open (the page's type set): editing it or taking it as yours counts as
+  // someone using it. Keeping your own list instead stops that.
+  const sharedQuery = useMemo(() => {
+    if (initialList === EMPTY_LIST) return null;
+    const query = new URLSearchParams(searchParams.toString());
+    query.set("type", type);
+    return query.toString();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const keptMineRef = useRef(false);
+
   const [list, setList] = useState(initialList);
   const listRef = useRef(list);
   listRef.current = list;
 
   const [pickerTier, setPickerTier] = useState(null);
   const [shareOpen, setShareOpen] = useState(false);
+  const [sharesClosed, setSharesClosed] = useState(0);
   const [activeId, setActiveId] = useState(null);
   const [leaving, setLeaving] = useState([]);
   const leavingRef = useRef(leaving);
   leavingRef.current = leaving;
   const [ready, setReady] = useState(false);
+  // The player's own saved list while they look at someone else's link, until
+  // they keep theirs or take the shared one.
+  const [mine, setMine] = useState(null);
+  const [comparing, setComparing] = useState(false);
+  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => setReady(true), []);
+
+  useEffect(() => {
+    const saved = readSaved(type);
+    if (saved && !isDefaultList(saved)) {
+      if (!searchParams?.get("d")) {
+        setList(saved);
+      } else if (encodeList(saved) !== encodeList(initialList)) {
+        setMine(saved);
+      }
+    }
+    setLoaded(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [type]);
+
+  useEffect(() => {
+    if (loaded && mine == null) writeSaved(type, list);
+  }, [type, list, mine, loaded]);
+
+  const comparison = useMemo(
+    () => (mine ? compareLists(mine, list) : null),
+    [mine, list],
+  );
+  const deltas = comparing && comparison ? comparison.byId : null;
+
+  const keepMine = useCallback(() => {
+    keptMineRef.current = true;
+    setList(mine);
+    setMine(null);
+    setComparing(false);
+  }, [mine]);
+
+  const useTheirs = useCallback(() => {
+    reportShareUse("tierList", sharedQuery);
+    setMine(null);
+    setComparing(false);
+  }, [sharedQuery]);
+
+  // An edit, counted once a drag settles (a cancelled drag puts it back).
+  useEffect(() => {
+    if (activeId != null || keptMineRef.current || list === initialList) return;
+    if (encodeList(list) !== encodeList(initialList)) {
+      reportShareUse("tierList", sharedQuery);
+    }
+  }, [list, activeId, initialList, sharedQuery]);
 
   // Defer URL sync until a drag finishes — hover-driven mid-drag list mutations
   // would otherwise rewrite the URL on every frame.
@@ -88,6 +176,18 @@ function TierList({ type }) {
     }
     window.history.replaceState(null, "", url);
   }, [list, activeId]);
+
+  // Back from signing in to add the list to the community tier list
+  // (CommunityPublish): open the share dialog again once the saved list is
+  // loaded and in the URL, so the player lands where they left off.
+  useEffect(() => {
+    if (!loaded) return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("share") != "1") return;
+    url.searchParams.delete("share");
+    window.history.replaceState(null, "", url);
+    setShareOpen(true);
+  }, [loaded]);
 
   const pickedById = useMemo(() => {
     const m = {};
@@ -157,6 +257,7 @@ function TierList({ type }) {
   const togglePickerItem = useCallback(
     (entity) => {
       if (entity?.id == null || pickerTier == null) return;
+      countUse("tierListEdited");
       const id = entity.id;
       const currentTier = pickedByIdRef.current[id];
       if (currentTier === pickerTier) {
@@ -393,6 +494,7 @@ function TierList({ type }) {
       lastOverIdRef.current = null;
       recentlyMovedRef.current = false;
       if (!over) return;
+      countUse("tierListEdited");
       const activeId = active.id;
       const dropId = over.id;
 
@@ -459,6 +561,42 @@ function TierList({ type }) {
           </button>
         </div>
 
+        {mine && (
+          <div className={styles.compareBar}>
+            <span className={styles.compareText}>
+              {comparison.agreement == null
+                ? t("compareNoCommon")
+                : t("compareAgreement", {
+                    same: Math.round(comparison.agreement * comparison.common),
+                    common: comparison.common,
+                    percent: Math.round(comparison.agreement * 100),
+                  })}
+            </span>
+            <button
+              type="button"
+              className={c(styles.headerButton, comparing && styles.headerActive)}
+              aria-pressed={comparing}
+              onClick={() => setComparing((v) => !v)}
+            >
+              {t("compareWithMine")}
+            </button>
+            <button
+              type="button"
+              className={styles.headerButton}
+              onClick={keepMine}
+            >
+              {t("keepMine")}
+            </button>
+            <button
+              type="button"
+              className={styles.headerButton}
+              onClick={useTheirs}
+            >
+              {t("useTheirs")}
+            </button>
+          </div>
+        )}
+
         <div className={styles.tiers}>
           <div className={styles.tierRows}>
             {list.tiers.map((tierKey) => {
@@ -479,6 +617,7 @@ function TierList({ type }) {
                   type={type}
                   tierKey={tierKey}
                   ids={list.items[tierKey] || []}
+                  deltas={deltas}
                   canDelete={canDeleteTier}
                   addAbove={aboveRank}
                   addBelow={belowRank}
@@ -497,6 +636,12 @@ function TierList({ type }) {
 
         <EntityPool type={type} list={list} />
 
+        <CommunityTierList
+          type={type}
+          onAddYours={() => setShareOpen(true)}
+          refresh={sharesClosed}
+        />
+
         {pickerTier != null && list.tiers.includes(pickerTier) && (
           <TierListPickerModal
             type={type}
@@ -510,7 +655,10 @@ function TierList({ type }) {
         {shareOpen && (
           <TierShareModal
             type={type}
-            onClose={() => setShareOpen(false)}
+            onClose={() => {
+              setShareOpen(false);
+              setSharesClosed((n) => n + 1);
+            }}
           />
         )}
       </div>

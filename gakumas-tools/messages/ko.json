@@ -57,6 +57,18 @@
     "rehearsal": {
       "title": "리허설 스코어 불러오기",
       "description": "리허설 스크린샷으로부터 스코어 불러오기"
+    },
+    "sharedRuns": {
+      "title": "모두의 런",
+      "description": "다른 플레이어가 스테이지에 게시한 시뮬레이터 런 보기"
+    },
+    "hifTop100": {
+      "title": "H.I.F 상위 100명",
+      "description": "아이돌별 P랭킹 상위 100명이 H.I.F 본전에서 사용한 것"
+    },
+    "events": {
+      "title": "이벤트",
+      "description": "자체 스테이지를 모두 같은 덱 순서로, 주간 랭킹"
     }
   },
   "NavbarMenu": {
@@ -181,7 +193,8 @@
       "p-items": "P아이템",
       "p-drinks": "P드링크",
       "p-idols": "P아이돌",
-      "support-cards": "서포트 카드"
+      "support-cards": "서포트 카드",
+      "stages": "스테이지"
     },
     "categories": {
       "reference": {
@@ -195,6 +208,10 @@
       "tierlist": {
         "title": "티어리스트",
         "description": "스킬 카드・P아이템・P드링크・P아이돌 티어리스트 만들기"
+      },
+      "hifTop100": {
+        "title": "H.I.F 상위 100명",
+        "description": "아이돌별 P랭킹 상위 100명이 H.I.F 본전에서 사용한 것"
       }
     }
   },
@@ -221,7 +238,35 @@
     "exportFailed": "이미지 내보내기에 실패했습니다.",
     "shareToX": "X에 공유",
     "shareTweetText": "학원 아이돌마스터 {type} 티어리스트",
-    "confirmLeave": "탭을 전환하면 현재 티어리스트가 사라집니다. 계속하시겠습니까?"
+    "confirmLeave": "탭을 전환하면 현재 티어리스트가 사라집니다. 계속하시겠습니까?",
+    "compareWithMine": "내 티어리스트와 비교",
+    "keepMine": "내 티어리스트로 돌아가기",
+    "useTheirs": "이 티어리스트 사용",
+    "compareAgreement": "내 티어리스트와 같은 랭크: {common}개 중 {same}개 ({percent}%)",
+    "compareNoCommon": "내 티어리스트와 겹치는 항목이 없습니다"
+  },
+  "CommunityTierList": {
+    "title": "커뮤니티 티어리스트",
+    "loading": "불러오는 중…",
+    "failed": "커뮤니티 티어리스트를 불러오지 못했습니다.",
+    "tooFew": "지금까지 {count}명이 티어리스트를 추가했습니다. {min}명이 모이면 표시됩니다.",
+    "fromLists": "{count}명의 티어리스트를 합친 결과",
+    "openInEditor": "편집기에서 열기",
+    "itemTitle": "티어리스트 {lists}개 중 {n}개에 포함",
+    "howToRead": "각 항목은 그것을 놓은 티어리스트들의 가운데 단에 있습니다. SS–A 같은 범위는 가운데 절반의 티어리스트가 놓은 위치입니다.",
+    "howToPublish": "추가를 선택한 티어리스트만 집계되며, 누구의 티어리스트인지는 표시되지 않습니다.",
+    "addYours": "내 티어리스트 추가",
+    "publishTitle": "커뮤니티 티어리스트",
+    "publishHelp": "이 티어리스트를 커뮤니티 티어리스트에 추가할까요? 합계에 반영되지만 이름은 표시되지 않습니다.",
+    "publishedThis": "이 티어리스트는 커뮤니티 티어리스트에 추가되어 있습니다.",
+    "publishedOther": "커뮤니티 티어리스트에는 다른 티어리스트가 추가되어 있습니다.",
+    "publish": "커뮤니티 티어리스트에 추가",
+    "replacePublished": "이 티어리스트로 바꾸기",
+    "unpublish": "내 티어리스트 빼기",
+    "emptyList": "먼저 항목을 배치하세요.",
+    "signInToPublish": "로그인하면 커뮤니티 티어리스트에 추가할 수 있습니다.",
+    "signIn": "로그인",
+    "publishFailed": "커뮤니티 티어리스트를 업데이트하지 못했습니다."
   },
   "PIdolCollection": {
     "collected": "획득",
@@ -307,6 +352,10 @@
     "title": "스크린샷에서 가져오기",
     "instructions": "스킬 카드 획득 화면의 스크린샷을 업로드하세요. 3장의 카드를 자동으로 감지하여 불러옵니다.",
     "processing": "처리 중...",
+    "readFromClipboard": "클립보드에서 붙여넣기",
+    "pasteHint": "Ctrl+V / ⌘V로 스크린샷을 붙여넣을 수도 있습니다.",
+    "noImageInClipboard": "클립보드에 이미지가 없습니다",
+    "clipboardError": "클립보드를 읽을 수 없습니다. 클립보드 접근을 허용하거나 Ctrl+V / ⌘V로 붙여넣으세요.",
     "error": "가져오기에 실패했습니다"
   },
   "MemorySummaryActionButtons": {
@@ -404,12 +453,15 @@
     "failed": "가져오기에 실패했습니다. 스크린샷을 확인하고 다시 시도해 주세요.",
     "unreadable": "읽지 못한 스크린샷: {files}",
     "selectScreenshots": "스크린샷 선택",
-    "dropHint": "탭하여 선택하거나 스크린샷을 여기에 드롭하세요"
+    "dropHint": "탭하여 선택하거나 스크린샷을 여기에 드롭하세요",
+    "covered": "메뉴 바에 가려진 스킬 카드는 비워 두었습니다. 직접 선택해 주세요:",
+    "coveredSlots": "{name}: {slots}번째 카드"
   },
   "Simulator": {
     "supportBonus": "서포트 보너스 %",
     "multiplierNote": "※ 스코어 보너스는 2400을 초과하는 패러미터에 대해 정확하지 않습니다.",
     "previewNote": "※ 스테이지 프리뷰는 발표된 P아이템과 심사 기준에만 기반합니다. 턴 타입은 아직 알려지지 않았습니다.",
+    "idolRoadMissingData": "{missing, select, idolRow {시뮬레이터에 아직 이 스테이지의 이 아이돌 심사 기준과 턴 수가 없어서 점수가 게임과 다를 수 있습니다.} other {시뮬레이터에 아직 이 스테이지의 추천 효과 「{effect, select, goodConditionTurns {호조} concentration {집중} goodImpressionTurns {호인상} motivation {의욕} strength {강기} fullPower {전력} other {이 P아이돌}}」 응원 효과(応援効果)가 없어서 점수가 게임보다 낮게 나옵니다.}}",
     "enterPercents": "계산식이 밝혀지지 않았으므로 스코어 보너스 %를 직접 입력해 주세요.",
     "linkContestNote": "링크 콘테스트의 행동은 정확하게 재현되지 않을 수 있습니다. 아이돌 간 P아이템과 스킬 카드들의 중복 제거는 아직 구현되지 않았습니다. 직접 중복을 제거하고 기본 카드를 추가해 주세요.",
     "custom": "커스텀",
@@ -419,7 +471,8 @@
     "lastUpdated": "최종 업데이트",
     "start": "시작",
     "restart": "재시작",
-    "simulationFailed": "시뮬레이션 중 오류가 발생했습니다. 다시 실행하거나 편성을 변경해 주세요."
+    "simulationFailed": "시뮬레이션 중 오류가 발생했습니다. 다시 실행하거나 편성을 변경해 주세요.",
+    "showSuggestions": "시뮬레이터 추천 표시"
   },
   "StrategyPicker": {
     "auto": "자동",
@@ -433,13 +486,39 @@
     "linkContest": "링크 콘테스트",
     "event": "이벤트",
     "idolRoad": "Idol Road",
+    "produceExam": "프로듀스 시험",
+    "idolRoadNone": "이 아이돌의 길 스테이지는 아직 없습니다.",
     "custom": "커스텀"
   },
   "StageSummary": {
     "contestStageName": "시즌 {season} - 스테이지 {stage}",
     "eventStageName": "{name} - 스테이지 {stage} - 라운드 {round}",
+    "idolRoadStageName": "Idol Road {name}",
     "custom": "커스텀",
     "activeSeason": "현재 시즌"
+  },
+  "TurnOrder": {
+    "label": "턴 순서 (게임 화면 그대로)",
+    "turnLabel": "{turn}턴: {type}",
+    "vocal": "보컬",
+    "dance": "댄스",
+    "visual": "비주얼",
+    "vocalShort": "Vo",
+    "danceShort": "Da",
+    "visualShort": "Vi"
+  },
+  "StagePDrinks": {
+    "label": "P드링크",
+    "auto": "자동",
+    "turn": "{turn}턴",
+    "turnLabel": "P드링크 {slot}을(를) 마실 턴",
+    "planned": "예정: {turn}턴",
+    "plannedAnyTurn": "예정: 점수가 가장 오를 때",
+    "note": "자동: 시뮬레이션 전에 턴마다 마셔 보고 점수가 가장 높은 턴으로 정합니다. 턴을 고르면 그 턴 중(카드 전이나 후)에 마십니다. 게임에서는 언제든 마실 수 있습니다."
+  },
+  "StageStartStamina": {
+    "label": "시험 시작 시 체력",
+    "note": "프로듀스에서 시험에 가져온 체력입니다. 비워 두면 최대 체력에서 시작합니다. 시험 중 회복은 최대 체력에서 멈춥니다."
   },
   "StageCustomizer": {
     "type": "타입",
@@ -483,24 +562,89 @@
     "share": "공유",
     "openLoadouts": "편성",
     "import": "가져오기",
-    "copyFailed": "URL을 복사하지 못했습니다"
+    "copyFailed": "URL을 복사하지 못했습니다",
+    "explore": "탐색"
+  },
+  "LoadoutExplorerModal": {
+    "title": "교체 탐색",
+    "help": "가져갈 수 있는 스킬 카드와 P아이템을 고르면, 시뮬레이터가 잠기지 않은 각 칸에 넣어 보고, 좋은 것끼리 조합한 뒤, 같은 난수로 지금 편성과 비교해 순위를 매깁니다.",
+    "loadout": "지금 편성",
+    "lockHint": "칸을 탭하면 잠금/해제됩니다. 잠긴 칸은 교체하지 않습니다. P아이돌 고유 카드와 P아이템은 처음부터 잠겨 있습니다.",
+    "candidates": "후보",
+    "candidateHint": "후보 카드를 탭하면 커스텀을 설정하거나 바꿀 수 있습니다.",
+    "addCard": "스킬 카드 추가",
+    "addPItem": "P아이템 추가",
+    "remove": "삭제",
+    "locked": "잠김",
+    "start": "{count}가지 시도",
+    "cancel": "취소",
+    "phase": {
+      "singles": "{count}가지 교체를 시도하는 중…",
+      "combos": "상위 조합 {count}가지를 시도하는 중…",
+      "final": "상위 {count}개를 새 난수로 확인하는 중…",
+      "pairs": "{count}가지 조합을 시도하는 중…"
+    },
+    "failed": "오류로 탐색이 멈췄습니다.",
+    "results": "결과",
+    "noSwaps": "잠기지 않은 칸에 들어갈 후보가 없습니다.",
+    "currentMean": "지금 편성: {runs}회 평균 {score}",
+    "interval": "95%: {low} ~ {high}",
+    "better": "개선",
+    "notClear": "개선이 확실하지 않음",
+    "apply": "적용",
+    "caveat": "시뮬레이터 자동 플레이 기준 순위입니다. 실제 플레이와 다를 수 있습니다.",
+    "modeSwaps": "교체",
+    "modeMemories": "저장한 메모리",
+    "pairsHelp": "이 스테이지 플랜의 저장한 메모리를 두 개씩 메모리 칸에 넣어 모든 조합을 시도하고, 같은 난수로 지금 편성과 비교해 순위를 매깁니다.",
+    "signIn": "Discord로 로그인하면 저장한 메모리를 사용할 수 있습니다.",
+    "loadingMemories": "메모리를 불러오는 중…",
+    "pairsHint": "저장한 메모리 {memories}개, 이 스테이지에서 {pairs}가지.",
+    "startPairs": "{count}가지 시도",
+    "noPairs": "이 스테이지 플랜의 메모리가 두 개 이상 없습니다.",
+    "slot": "메모리 {number}",
+    "addFromMemories": "저장한 메모리의 카드 추가",
+    "removeAll": "모두 삭제",
+    "addPlanCards": "플랜의 SSR·SR 카드 모두 추가",
+    "planHint": "플랜의 SSR·SR 카드와 P아이템을 모두 강화된 상태, 커스텀 없이 추가했습니다. 가지고 있지 않은 것도 포함됩니다."
   },
   "SimulatorLoadoutImporterModal": {
     "title": "스크린샷에서 편성 불러오기",
-    "instructions": "콘테스트 편성 화면의 스크린샷을 업로드하세요. 파라미터, P아이템, 스킬 카드를 불러오고, 타입 배율로 스테이지와 서포트 보너스를 추정합니다.",
+    "instructions": "콘테스트 편성 화면의 스크린샷을 업로드하세요. 파라미터, P아이템, 스킬 카드를 불러오고, 타입 배율로 스테이지와 서포트 보너스를 추정합니다. Idol Road의 「スコア獲得編成確認」 화면도 지원합니다. 맨 위 스크린샷을 올리고, 덱이 3줄이면 맨 아래까지 스크롤한 스크린샷도 함께 선택하세요.",
     "processing": "처리 중...",
+    "readFromClipboard": "클립보드에서 붙여넣기",
+    "pasteHint": "Ctrl+V / ⌘V로 스크린샷을 붙여넣을 수도 있습니다.",
+    "noImageInClipboard": "클립보드에 이미지가 없습니다",
+    "clipboardError": "클립보드를 읽을 수 없습니다. 클립보드 접근을 허용하거나 Ctrl+V / ⌘V로 붙여넣으세요.",
     "error": "불러오기에 실패했습니다",
     "matchingStages": "일치하는 스테이지",
     "pickStage": "가장 잘 맞는 스테이지를 선택했습니다. 다르면 다시 선택하세요.",
-    "noStage": "스크린샷의 타입 배율과 일치하는 스테이지가 없어 스테이지와 서포트 보너스는 변경하지 않았습니다."
+    "noStage": "스크린샷의 타입 배율과 일치하는 스테이지가 없어 스테이지와 서포트 보너스는 변경하지 않았습니다.",
+    "noIdolRoadStage": "이 아이돌의 아이돌 로드 STAGE{stage}는 아직 시뮬레이터에 없어 스테이지는 변경하지 않았습니다. 불러온 파라미터는 화면의 % 값으로, 아이돌 로드 스테이지에만 맞습니다."
   },
   "ShareModal": {
     "title": "공유",
     "more": "더보기",
     "x": "X에 공유",
+    "xResult": "결과를 X에 공유",
     "saveImage": "이미지로 저장",
     "exporting": "저장 중…",
-    "exportFailed": "저장 실패. 다시 시도"
+    "exportFailed": "저장 실패. 다시 시도",
+    "loadoutHelp": "이 링크를 열면 시뮬레이터에서 이 편성이 열립니다.",
+    "copy": "복사",
+    "copied": "복사했습니다",
+    "copyThisLink": "이 링크를 복사하세요:",
+    "resultTitle": "이 결과 공유",
+    "resultHelp": "이 편성과 점수를 누구나 열 수 있는 링크로 만들고, 비교 탭에 저장합니다.",
+    "signInToShareResult": "결과 링크를 만들고 스테이지의 「모두의 런」에 게시하려면 로그인이 필요합니다.",
+    "signIn": "Discord로 로그인",
+    "namePlaceholder": "이름 (선택)",
+    "listOnStage": "이 스테이지의 「모두의 런」에 게시",
+    "makeLink": "결과 링크 만들기",
+    "making": "만드는 중…",
+    "failed": "공유하지 못했습니다. 다시 시도해 주세요.",
+    "sharedNote": "링크가 있는 사람은 누구나 열 수 있습니다. 비교 탭에서 내릴 수 있습니다.",
+    "listedNote": "이 스테이지의 「모두의 런」에도 게시되었습니다. 비교 탭에서 내릴 수 있습니다.",
+    "seeOthers": "이 스테이지의 런 보기"
   },
   "ConfirmModal": {
     "cancel": "취소",
@@ -524,7 +668,8 @@
     "optimizeFailed": "최적화 불가",
     "optimizeNeedsSimulation": "현재 편성으로 시뮬레이션한 후 최적화하세요",
     "staleResults": "변경 전 편성의 결과입니다",
-    "rehearsal": "리허설"
+    "rehearsal": "리허설",
+    "shareRun": "공유"
   },
   "CompareTab": {
     "saved": "저장됨",
@@ -571,7 +716,11 @@
     "shareFailed": "공유 실패",
     "unshareFailed": "공유 중지 실패",
     "copyThisLink": "이 링크를 복사하세요",
-    "confirmDeleteShared": "삭제할까요? 공유 링크도 더 이상 작동하지 않습니다."
+    "confirmDeleteShared": "삭제할까요? 공유 링크도 더 이상 작동하지 않습니다.",
+    "listOnStage": "스테이지 페이지에 표시",
+    "unlistFromStage": "스테이지 페이지에서 숨기기",
+    "listed": "게시 중",
+    "listFailed": "게시 설정을 바꾸지 못했습니다"
   },
   "SharedRun": {
     "untitled": "공유된 편성",
@@ -586,9 +735,90 @@
     "saved": "저장됨",
     "saveFailed": "저장 실패",
     "signInPrompt": "저장하려면 로그인이 필요합니다. Discord로 이동할까요?",
-    "hint": "시뮬레이터에서 열면 기록에 추가되어 비교 탭에서 내 편성과 나란히 볼 수 있습니다.",
+    "compareWithMine": "내 것과 비교",
+    "hint": "'시뮬레이터에서 열기'는 이 편성을 불러옵니다. '내 것과 비교'는 내 편성을 그대로 두고 이 스테이지로 바꾼 뒤, 다음 결과 옆에 이 편성을 비교 탭에 보여 줍니다.",
     "metaDescription": "공유된 시뮬레이터 편성: 평균 {mean}, 중앙값 {median}.",
-    "metaDescriptionNoScores": "공유된 시뮬레이터 편성."
+    "metaDescriptionNoScores": "공유된 시뮬레이터 편성.",
+    "moreForStage": "이 스테이지의 다른 공유된 런",
+    "openedBy": "{count}명이 열어 봤어요",
+    "openedByMore": "{count}명 이상이 열어 봤어요",
+    "usedBy": "{count}명이 사용했어요",
+    "usedByMore": "{count}명 이상이 사용했어요",
+    "sharedBy": "{name}님",
+    "shownAs": "{name}(으)로 표시됩니다"
+  },
+  "SharedRunsBrowse": {
+    "title": "모두의 런",
+    "hint": "플레이어가 스테이지 페이지에 게시한 시뮬레이터 런(최신순). 스테이지를 고르면 같은 점수 축에 나란히 표시됩니다. 열면 내 런과 나란히 돌려볼 수 있습니다. 점수는 사이트가 각 런을 직접 시뮬레이션한 결과입니다.",
+    "stage": "스테이지",
+    "allStages": "모든 스테이지",
+    "pIdol": "P아이돌",
+    "allPIdols": "모든 P아이돌",
+    "stageOption": "{name} ({count})",
+    "sort": {
+      "new": "최신순",
+      "top": "점수순"
+    },
+    "view": {
+      "stages": "스테이지별",
+      "season": "시즌별"
+    },
+    "season": "시즌",
+    "seasonOption": "시즌 {season}",
+    "seasonRunBy": "스테이지 {stage} · {name}",
+    "seasonRun": "스테이지 {stage}",
+    "seasonHint": "시즌의 콘테스트 각 스테이지를, 사이트가 모든 런을 같은 시드로 시뮬레이션한 점수 순으로 보여 줘요. 계정마다 스테이지별 최고 런 하나가 올라가요. 로그인하고 스테이지 페이지에서 런을 올리면 참여할 수 있어요.",
+    "seasonEmpty": "이 스테이지에 올라온 런이 아직 없어요.",
+    "scores": "평균 {mean} · 중앙값 {median}",
+    "empty": "아직 게시된 런이 없습니다. 시뮬레이터에서 편성을 시뮬레이트한 뒤, 「공유」로 게시할 수 있습니다.",
+    "older": "이전 런",
+    "newest": "최신으로",
+    "emptyAction": "내 런 공유",
+    "metaStage": "{name}에서 플레이어들이 공유한 편성 {count}개. 사이트가 시뮬레이션한 점수와 함께, 내 편성과 나란히 비교할 수 있습니다.",
+    "metaSeason": "시즌 {season}의 콘테스트 각 스테이지에서 플레이어가 공유한 최고 런 {count}개. 사이트가 시뮬레이션한 점수순입니다.",
+    "metaMore": "외 {count}개"
+  },
+  "HifTop100": {
+    "title": "H.I.F 상위 100명",
+    "hint": "아이돌별 P랭킹 상위 100명이 상세 이력(詳細履歴)에 나오는 H.I.F 본전(本戦)에서 사용한 P아이템, 메모리 스킬 카드, 커스터마이즈의 인원수입니다. 인원수만 집계합니다.",
+    "sample": "샘플 데이터입니다. 인원수는 임의의 값이며 페이지가 어떻게 보이는지 확인하기 위한 것입니다.",
+    "ranking": "대상",
+    "hif": "H.I.F",
+    "readAt": "취득일",
+    "notRead": "아직 취득하지 않음",
+    "idol": "아이돌",
+    "pItems": "P아이템",
+    "memory": "메모리 스킬 카드",
+    "customizations": "커스터마이즈",
+    "count": "{count} / {players}명",
+    "noData": "이 아이돌의 데이터는 아직 없습니다.",
+    "unknown": "아직 사이트 데이터에 없습니다",
+    "ambiguous": "같은 이름의 아이템이 여러 개 있습니다",
+    "either": "강화 여부 무관",
+    "partial": "상위 100명 중 읽을 수 있었던 {players}명의 집계입니다. 인원수는 {players}명 중의 수입니다."
+  },
+  "StageSharedRuns": {
+    "title": "이 스테이지의 공유된 런",
+    "loading": "불러오는 중…",
+    "empty": "이 스테이지에 게시된 런이 아직 없습니다.",
+    "failed": "공유된 런을 불러오지 못했습니다.",
+    "untitled": "이름 없는 런",
+    "yourRun": "내 런 (이 결과)",
+    "place": "내 런 포함 {count}개 중 {rank}위",
+    "belowTop": "게시된 상위 {count}개보다 아래",
+    "howToList": "내 런을 게시하려면 시뮬레이트한 뒤 「공유」를 누르세요.",
+    "seeAll": "모두 보기",
+    "seeSeason": "시즌 {season} 보드",
+    "listYours": "여기에 게시",
+    "namePlaceholder": "이름 (선택)",
+    "list": "게시",
+    "listing": "게시 중…",
+    "cancel": "취소",
+    "listFailed": "게시하지 못했습니다. 다시 시도해 주세요.",
+    "signInToList": "런을 게시하려면 로그인이 필요합니다. Discord로 이동할까요?",
+    "listedNote": "게시했습니다. 비교 탭에 저장되어 있으며, 거기서 이 페이지에서 내릴 수 있습니다.",
+    "titlePIdol": "{pIdol}의 이 스테이지 공유된 런",
+    "pickPIdol": "Idol Road는 P아이돌별로 순위가 매겨집니다. P아이돌을 선택하면 해당 런이 표시됩니다."
   },
   "SimulatorStats": {
     "total": "합계",
@@ -652,6 +882,7 @@
     "noFullPowerChargeTurns": "전력 효과 스킬 카드 사용 불가",
     "noCardUseTurns": "스킬 카드 사용 불가",
     "uneaseTurns": "불안",
+    "timidity": "소심",
     "metamorphosis": "메타모르포제",
     "metamorphosisPreparation": "메타모르포제(준비)",
     "metamorphosisPerformance": "메타모르포제(공연)",
@@ -695,6 +926,7 @@
     "stageEffect": "스테이지 효과",
     "skillCard": "스킬 카드",
     "pItem": "P아이템",
+    "pDrink": "P드링크",
     "numTurns": "{num} 턴",
     "hand": "손패",
     "turnN": "{n} 턴",
@@ -702,10 +934,19 @@
     "unplayable": "사용 불가",
     "linkPhaseChange": "아이돌 교대",
     "skip": "스킵",
+    "drink": "{name} 마시기",
     "selectCardsToHold": "{num}장의 카드 선택",
     "selectCardsToMoveToHand": "{num}장의 카드 선택",
     "selectCardsToMoveToTopOfDeck": "덱 맨 위로 이동할 카드 {num}장 선택",
-    "confirm": "확인"
+    "selectCardsToGrow": "{num}장의 카드 선택",
+    "confirm": "확인",
+    "simulatorPick": "추천: {name} (예상 점수 {score})",
+    "setHand": "게임의 패에 맞추기",
+    "setHandPrompt": "게임 패에 있는 카드를 선택 (최대 {num}장)",
+    "setValues": "수치를 게임에 맞추기",
+    "setValuesPrompt": "게임 화면의 점수, 체력, 버프를 입력",
+    "deck": "덱",
+    "discardPile": "버린 패"
   },
   "BoxPlot": {
     "max": "최대",
@@ -732,10 +973,12 @@
     "selectFiles": "파일 선택",
     "addRow": "행 추가",
     "clear": "지우기",
-    "confirmClear": "모든 행을 삭제할까요?"
+    "confirmClear": "모든 행을 삭제할까요?",
+    "compareWithSimulator": "시뮬레이터와 비교"
   },
   "RehearsalComparison": {
     "addResults": "리허설 결과 추가",
+    "intro": "시뮬레이터 스코어를 게임 내 리허설 결과와 비교할 수 있습니다. 리허설 결과 화면의 스크린샷이나 화면 녹화를 추가하세요.",
     "pickCell": "이 아이돌의 스코어를 탭하세요",
     "flaggedExcluded": "확인할 수 없는 결과 {count}개를 제외했습니다",
     "simulator": "시뮬레이터",
@@ -845,5 +1088,125 @@
     "back": "{category} 목록",
     "open": "페이지 열기",
     "customizations": "커스터마이즈"
+  },
+  "StagePage": {
+    "turnsTotal": "{n}턴",
+    "preview": "프리뷰",
+    "idolRoadNote": "아이돌의 길의 턴 수와 심사 기준은 아이돌마다 다릅니다. 여기 있는 값은 P아이돌을 고르지 않았을 때 시뮬레이터가 쓰는 값입니다.",
+    "vocal": "Vo",
+    "dance": "Da",
+    "visual": "Vi",
+    "total": "합계",
+    "criteria": "심사 기준",
+    "turns": "턴 수",
+    "firstTurn": "첫 턴",
+    "openSimulator": "시뮬레이터에서 열기",
+    "sharedRuns": "이 스테이지의 공유 런",
+    "seasonBoard": "시즌 {season} 보드",
+    "metaDescription": "{name} ({type}): 심사 기준 Vo {vocal}% Da {dance}% Vi {visual}%, {turns}턴. 시뮬레이터에서 열거나 다른 플레이어의 공유 런과 비교하세요.",
+    "topRuns": "상위 공유 런",
+    "topRunsPerPIdol": "P아이돌별 상위 공유된 런",
+    "perPIdolNote": "Idol Road는 P아이돌별로 순위가 매겨지므로 P아이돌마다 따로 표시합니다.",
+    "seeBoard": "이 P아이돌의 런 모두 보기",
+    "noRuns": "이 스테이지에 공유된 런이 아직 없습니다. 시뮬레이터에서 열고 당신의 런을 공유해 보세요.",
+    "rehearsalGap": "최근 {days}일 동안 {sources}명의 플레이어가 공유한 리허설 {count}건. 시뮬레이터 평균과 실제 게임의 차이(중앙값): {gap}",
+    "stageTexts": "응원・트러블",
+    "stageTextsNote": "추천 효과별 효과를 게임 내 표기 그대로 실었습니다.",
+    "recommendedEffect": "추천 효과: {effect, select, goodConditionTurns {호조} concentration {집중} goodImpressionTurns {호인상} motivation {의욕} strength {강기} fullPower {전력} other {{effect}}}",
+    "turnN": "{n}턴째",
+    "support": "응원",
+    "trouble": "트러블",
+    "pItem": "P아이템"
+  },
+  "IdolRoadStageLines": {
+    "title": "이 P아이돌의 응원・트러블 ({effect, select, goodConditionTurns {호조} concentration {집중} goodImpressionTurns {호인상} motivation {의욕} strength {강기} fullPower {전력} other {{effect}}})",
+    "turnN": "{n}턴째",
+    "support": "응원",
+    "trouble": "트러블",
+    "pItem": "P아이템",
+    "stagePage": "이 스테이지의 효과 모두 보기"
+  },
+  "Events": {
+    "title": "이벤트",
+    "hint": "게임에 없는 규칙으로 만든 자체 스테이지입니다. 모두 같은 드로우로 플레이하고, 가장 좋은 플레이가 이깁니다.",
+    "eventName": "이벤트 {id}",
+    "status": {
+      "upcoming": "{opens} 시작, {closes}까지",
+      "open": "{closes}까지 진행 중",
+      "closed": "{closes} 종료"
+    },
+    "open": "플레이",
+    "seeBoard": "랭킹 보기",
+    "allEvents": "모든 이벤트",
+    "rulesTitle": "규칙",
+    "rules": {
+      "1": "전력 상태에서 스킬 카드를 사용할 때마다 점수 +30.",
+      "2": "멘탈 스킬 카드를 사용할 때마다 점수 +20."
+    },
+    "ruleStage": "시즌 {season} 콘테스트 채점, {turns}턴.",
+    "ruleCriteria": "심사 기준: Vo {vocal}% Da {dance}% Vi {visual}%.",
+    "ruleSameDraws": "모두 같은 드로우: 모든 플레이가 이벤트의 시드 하나를 쓰므로, 차이는 선택에서만 납니다.",
+    "ruleFixedLoadout": "모두 아래 편성으로 플레이합니다.",
+    "ruleReplay": "점수가 아니라 선택을 제출합니다. 사이트가 시드로 다시 재생하고 그 점수로 순위를 매깁니다.",
+    "ruleBest": "최고 기록이 남습니다. 하루 {max}회까지 몇 번이든 참가할 수 있습니다.",
+    "ruleSignIn": "참가하려면 Discord로 로그인하세요. 랭킹에는 Discord 이름이 표시됩니다.",
+    "loadoutTitle": "편성",
+    "params": "Vo {vocal} / Da {dance} / Vi {visual}, 체력 {stamina}",
+    "play": "플레이",
+    "playAgain": "처음부터 다시 플레이",
+    "practice": {
+      "upcoming": "참가는 이벤트가 시작되면 가능합니다. 지금은 이벤트와 다른 드로우로 연습할 수 있습니다.",
+      "closed": "이 이벤트는 종료되었습니다. 플레이는 할 수 있습니다."
+    },
+    "yourScore": "점수: {score}",
+    "enter": "이 플레이로 참가",
+    "signInToEnter": "로그인하고 참가",
+    "enteredBest": "참가 완료: {score}, 지금까지 최고 기록.",
+    "enteredNotBest": "참가 완료: {score}. 최고 기록은 {best} 그대로입니다.",
+    "tooMany": "이 계정의 오늘 참가 횟수를 다 썼습니다. 내일(UTC) 다시 시도하세요.",
+    "tooManySteps": "오늘 플레이할 수 있는 한도에 도달했습니다. 내일(UTC) 다시 시도하거나, 로그인하면 한도가 늘어납니다.",
+    "refused": "이 플레이로 참가할 수 없었습니다({reason}).",
+    "playFailed": "이 플레이를 실행할 수 없었습니다.",
+    "boardTitle": "랭킹",
+    "boardEmpty": "아직 참가자가 없습니다.",
+    "yourBest": "최고 기록: {score} ({rank}위), 참가 {tries}회",
+    "rank": "순위",
+    "player": "플레이어",
+    "score": "점수",
+    "noName": "(이름 없음)",
+    "ruleOwnLoadout": "자유 편성: 시뮬레이터의 편성으로 플레이합니다. 플랜은 자유. 각 파라미터 {param}까지, 체력 {stamina}까지. 서포트 보너스는 모두 {bonus}%.",
+    "ruleBoardLoadout": "랭킹에는 각자의 최고 기록을 플레이한 편성이 표시됩니다.",
+    "ruleRescore": "이벤트 중 사이트의 점수 계산이 수정되면 모든 최고 기록을 수정된 계산으로 다시 재생하고, 점수가 바뀐 사람은 랭킹에 표시됩니다.",
+    "rescoredFrom": "사이트 업데이트 전 {score}",
+    "rescoreError": "사이트 업데이트 후 재생되지 않습니다. 다시 참가해 주세요",
+    "yourLoadoutTitle": "내 편성",
+    "yourLoadoutHint": "시뮬레이터의 편성입니다. 시뮬레이터에서 바꾼 뒤 돌아오세요.",
+    "loadoutProblem": "이 편성으로는 참가할 수 없습니다: {reason}",
+    "editInSimulator": "시뮬레이터에서 편집",
+    "problems": {
+      "shape": "콘테스트 편성이 아닙니다 (메모리 2개·각 6장까지, P아이템 4개까지, 파라미터는 정수).",
+      "param": "파라미터가 이벤트 상한을 넘습니다.",
+      "stamina": "체력이 이벤트 범위를 벗어납니다.",
+      "noCards": "스킬 카드가 없습니다.",
+      "card": "콘테스트에서 쓸 수 없는 스킬 카드가 있습니다.",
+      "pItem": "콘테스트에서 쓸 수 없는 P아이템이 있습니다.",
+      "customization": "스킬 카드에 없는 커스터마이즈가 있습니다.",
+      "plan": "스킬 카드와 P아이템의 플랜이 하나가 아닙니다.",
+      "combination": "중복할 수 없는 스킬 카드나 P아이템이 두 개 있거나, P아이돌 고유가 너무 많습니다."
+    }
+  },
+  "ProblemReport": {
+    "title": "피드백 보내기",
+    "help": "겪은 문제나 원하는 기능을 알려주세요. 모두 읽어봅니다.",
+    "placeholder": "무슨 일이 있었고, 어떻게 되어야 했나요? 시뮬레이터라면 게임에 표시된 내용도 알려주세요.",
+    "attached": "이 페이지의 주소가 {name}(으)로 함께 전송됩니다.",
+    "attachedLoadout": "이 페이지의 주소와 편성이 {name}(으)로 함께 전송됩니다.",
+    "send": "보내기",
+    "thanks": "감사합니다! 잘 받았습니다.",
+    "close": "닫기",
+    "signInHelp": "피드백을 보내려면 Discord로 로그인하세요. 크레딧 표기와 스팸 방지를 위해서입니다.",
+    "signIn": "Discord로 로그인",
+    "wait": "방금 피드백을 보냈습니다. {minutes}분 후에 다시 보낼 수 있습니다.",
+    "failed": "보내지 못했습니다. 다시 시도해 주세요."
   }
 }

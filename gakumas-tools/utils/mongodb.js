@@ -17,7 +17,20 @@ if (!MONGODB_DB) {
 const INDEXES = {
   memories: { userId: 1 },
   loadouts: { userId: 1, createdAt: -1 },
-  sharedRuns: { userId: 1, sourceId: 1 },
+  sharedRuns: [
+    { userId: 1, sourceId: 1 },
+    // The stage page (listStageRuns) and the /shared page (browseListedRuns).
+    { stageId: 1, listed: 1, "serverStats.median": -1 },
+    // An Idol Road stage's listing for one P-idol (listStageRuns).
+    { stageId: 1, listed: 1, pIdolId: 1, "serverStats.median": -1 },
+    { listed: 1, createdAt: -1, _id: -1 },
+    { listed: 1, stageId: 1, createdAt: -1, _id: -1 },
+  ],
+  communityTierLists: { userId: 1, type: 1 },
+  // The stage page (stageRehearsalGap).
+  rehearsalComparisons: { "loadout.stageId": 1, updatedAt: -1 },
+  // An event's board and an entry's rank (eventEntries.js).
+  eventEntries: { eventId: 1, score: -1, scoredAt: 1 },
 };
 
 /**
@@ -34,8 +47,8 @@ if (!cached) {
 async function ensureIndexes(db) {
   try {
     await Promise.all(
-      Object.entries(INDEXES).map(([name, keys]) =>
-        db.collection(name).createIndex(keys),
+      Object.entries(INDEXES).flatMap(([name, indexes]) =>
+        [indexes].flat().map((keys) => db.collection(name).createIndex(keys)),
       ),
     );
   } catch (error) {

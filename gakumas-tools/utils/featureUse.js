@@ -1,0 +1,76 @@
+// Weekly counts of steps players take on the site, to see where a flow loses
+// them. Counts only: no ids, no pseudonyms, nothing about who.
+export const FEATURE_USE = "featureUse";
+
+// The steps of sharing a rehearsal comparison, then of adding a tier list to
+// the community tier list (goal: more shared) and the share dialog's other
+// ways out (link, image, X), then of sending feedback,
+// each in order; then the loadout explorer's searches and what was applied
+// from them: swaps (and candidates added from saved memories or the whole
+// plan), then pairs of saved memories; then Manual play started, and a pick
+// of the simulator's shown in it (move advice).
+export const FEATURE_EVENTS = [
+  "rehearsalTabOpened",
+  "rehearsalResultsAdded",
+  "rehearsalCellPicked",
+  "rehearsalShared",
+  "tierListEdited",
+  "tierCommunityOpened",
+  "tierShareOpened",
+  "tierPublishSignIn",
+  "tierPublished",
+  "tierLinkCopied",
+  "tierImageDownloaded",
+  "tierSharedToX",
+  "feedbackOpened",
+  "feedbackSignIn",
+  "feedbackSent",
+  "explorerRun",
+  "explorerApplied",
+  "explorerMemoryCandidates",
+  "explorerPlanCandidates",
+  "explorerPairsRun",
+  "explorerPairsApplied",
+  "manualPlayStarted",
+  "manualSuggestionsShown",
+];
+
+// Counted once a month per browser (utils/countUse.js countMonthly), so each
+// month's count is how many browsers did it: overall use, still with no ids.
+export const MONTHLY_EVENTS = ["simulatorUser"];
+
+/** The calendar month of a date (UTC), as "2026-11". */
+export function utcMonth(date) {
+  return date.toISOString().slice(0, 7);
+}
+
+/** The ISO week of a date, as "2026-W48". */
+export function isoWeek(date) {
+  const d = new Date(
+    Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()),
+  );
+  // Thursday of this week decides its year.
+  const day = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - day);
+  const yearStart = Date.UTC(d.getUTCFullYear(), 0, 1);
+  const week = Math.ceil(((d - yearStart) / 86400000 + 1) / 7);
+  return `${d.getUTCFullYear()}-W${String(week).padStart(2, "0")}`;
+}
+
+/** The update that counts one event in its week (a monthly event in its
+ * month), or null for an unknown event. */
+export function featureUseWrite(event, now) {
+  if (MONTHLY_EVENTS.includes(event)) {
+    const month = utcMonth(now);
+    return {
+      filter: { _id: `${month}:${event}` },
+      update: { $inc: { n: 1 }, $setOnInsert: { month, event } },
+    };
+  }
+  if (!FEATURE_EVENTS.includes(event)) return null;
+  const week = isoWeek(now);
+  return {
+    filter: { _id: `${week}:${event}` },
+    update: { $inc: { n: 1 }, $setOnInsert: { week, event } },
+  };
+}

@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import { S, resetRand } from "gakumas-engine";
 import ManualStrategy, {
   MoveToTopOfDeckSelectionRequest,
+  SET_VALUE_FIELDS,
+  setHand,
+  setValues,
 } from "../../../../packages/gakumas-engine/strategies/ManualStrategy.js";
 import { createEngine } from "../helpers.mjs";
 
@@ -194,4 +197,133 @@ test("an Upto selection is optional", () => {
   const request = selectionRequest(753);
   assert.equal(request.num, 1);
   assert.equal(request.optional, true);
+});
+
+test("manual play offers the held P-drinks and passes a drink choice on", async () => {
+  const state = [];
+  let request;
+  const engine = {
+    logger: { log: () => ({}), getHandStateForLogging: () => ({}) },
+    isCardUsable: () => true,
+    getHeldPDrinks: () => [5, 18],
+    getConfig: () => IDOL_CONFIG,
+  };
+  state[S.handCards] = [0];
+  state[S.cardMap] = [{ id: 1 }];
+  const strategy = new ManualStrategy(engine, async (pending) => {
+    request = pending;
+    return { pDrink: 1 };
+  });
+  const decision = await strategy.evaluate(state);
+  assert.equal(request.type, "CARD_SELECTION");
+  assert.deepEqual(request.pDrinks, [5, 18]);
+  assert.deepEqual(decision, { pDrink: 1 });
+});
+
+const IDOL_CONFIG = { idol: { plan: "sense", params: { stamina: 40 } } };
+
+function piles(hand, deck, discard) {
+  const state = [];
+  state[S.handCards] = hand;
+  state[S.deckCards] = deck;
+  state[S.discardedCards] = discard;
+  state[S.removedCards] = [9];
+  return state;
+}
+
+test("setting the hand swaps each chosen card with one the hand gives up", () => {
+  // Deck top is the end of the array.
+  const state = setHand(piles([0, 1, 2], [3, 4, 5], [6, 7]), [0, 4, 7]);
+  assert.deepEqual(state[S.handCards], [0, 4, 7]);
+  assert.deepEqual(state[S.deckCards], [3, 1, 5]);
+  assert.deepEqual(state[S.discardedCards], [6, 2]);
+  assert.deepEqual(state[S.removedCards], [9]);
+});
+
+test("a hand set bigger shrinks the piles, and one set smaller puts the rest under the deck", () => {
+  const bigger = setHand(piles([0], [3, 4, 5], [6]), [0, 3, 5, 6]);
+  assert.deepEqual(bigger[S.handCards], [0, 3, 5, 6]);
+  assert.deepEqual(bigger[S.deckCards], [4]);
+  assert.deepEqual(bigger[S.discardedCards], []);
+
+  const smaller = setHand(piles([0, 1, 2], [3, 4], []), [4]);
+  assert.deepEqual(smaller[S.handCards], [4]);
+  assert.deepEqual(smaller[S.deckCards], [1, 2, 3, 0]);
+});
+
+test("manual play sets the hand it's given and asks again from it", async () => {
+  const state = piles([0, 1], [2, 3], []);
+  state[S.cardMap] = [{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }];
+  const requests = [];
+  const engine = {
+    logger: { log: () => ({}), getHandStateForLogging: () => ({}) },
+    isCardUsable: () => true,
+    getHeldPDrinks: () => [],
+    getConfig: () => IDOL_CONFIG,
+  };
+  const answers = [{ setHand: [0, 3] }, 3];
+  const strategy = new ManualStrategy(engine, async (pending) => {
+    requests.push([...pending.handCards]);
+    return answers.shift();
+  });
+  const decision = await strategy.evaluate(state);
+  assert.deepEqual(requests, [[0, 1], [0, 3]]);
+  assert.deepEqual(decision, { card: 3 });
+  assert.deepEqual(state[S.deckCards], [2, 1]);
+});
+
+test("setting values takes only what the game shows, whole, in range", () => {
+  const state = [];
+  state[S.score] = 100;
+  state[S.stamina] = 30;
+  state[S.stance] = "none";
+  state[S.halfCostTurns] = 2;
+  setValues(
+    state,
+    {
+      score: 12345.7,
+      stamina: 55,
+      concentration: -3,
+      goodImpressionTurns: Number.NaN,
+      stance: "fullPower",
+      halfCostTurns: 9,
+    },
+    40,
+  );
+  assert.equal(state[S.score], 12345);
+  assert.equal(state[S.stamina], 40);
+  assert.equal(state[S.concentration], 0);
+  assert.equal(state[S.goodImpressionTurns], undefined);
+  assert.equal(state[S.stance], "fullPower");
+  assert.equal(state[S.halfCostTurns], 2);
+  setValues(state, { stance: "sideways" });
+  assert.equal(state[S.stance], "fullPower");
+  for (const field of Object.values(SET_VALUE_FIELDS).flat()) {
+    assert.ok(field in S, field);
+  }
+});
+
+test("manual play sets the values it's given and asks again with them", async () => {
+  const state = piles([0], [], []);
+  state[S.cardMap] = [{ id: 1 }];
+  state[S.score] = 0;
+  const seen = [];
+  const engine = {
+    logger: { log: () => ({}), getHandStateForLogging: () => ({}) },
+    isCardUsable: () => true,
+    getHeldPDrinks: () => [],
+    getConfig: () => IDOL_CONFIG,
+  };
+  const answers = [{ setValues: { score: 5000, stamina: 99 } }, 0];
+  const strategy = new ManualStrategy(engine, async (pending) => {
+    seen.push([pending.state[S.score], pending.plan, pending.maxStamina]);
+    return answers.shift();
+  });
+  const decision = await strategy.evaluate(state);
+  assert.deepEqual(seen, [
+    [0, "sense", 40],
+    [5000, "sense", 40],
+  ]);
+  assert.equal(state[S.stamina], 40);
+  assert.deepEqual(decision, { card: 0 });
 });

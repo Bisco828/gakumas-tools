@@ -21,6 +21,10 @@ training replay in `training-fidelity.md` checks those.
 - `skillCardIds` (optional): the deck, when a once-per-stage card was played
   twice from two copies. Otherwise one copy of each card the play used.
 - `turnTypes`: the turn order the game showed.
+- `plays[].actions[].hand` (optional, not on the first turn): the cards that
+  turn drew, read from 手札情報, before its start effects changed them. The
+  harness puts them on top of the deck before the turn starts, so effects on
+  the drawn hand are checked. Use it with `skillCardIds`.
 - `displayedPercents`: the multiplier the game showed for each turn type.
 - `plays[].actions[]`: each card played, by `cardId` and `name`, or a skipped
   action with `cardId: null`; `expected`,
@@ -338,3 +342,179 @@ memory, 5415, alone (281/780/338, 体力 30; panel 327/459/450%) with
 1 isn't counted down that turn (大声援 takes it 3 → 6 on turn 2). Its `-2`
 fixture is a second play, ending at 850, and its `-3` fixture a third, ending
 at 827 with ワンモアステップ's three hits on turn 7 (172 → 448).
+
+## Contest S56 rehearsals
+
+All from free contest rehearsals (ver 3.6.0), each a single memory alone on
+2026-11-21 unless the entry says otherwise.
+
+Stage 2 (`stageId` 194, the same effect as S55's 191):
+`contest-rehearsal-s56-kotone-m08` is 学園生活 藤田ことね 5832 (302/729/564,
+体力 27; panel 453/479/614%) with ちびども手作りメダル, ending at 2,519. The
+stage's effect fires on the 4th and 8th direct good impression gains (turns 5
+and 9: 15 → 22 and 29 → 36), and each time doubles that turn's tick and the
+next. ダメダメクッキング+ on turn 5 reserves upgradeHand for turn 6's start,
+where the game upgrades the three cards drawn (パステル気分, 表現の基本,
+気分転換 → their + forms). Turn 6 gives that drawn `hand` with the base cards,
+so the replay only finds パステル気分+ to play (on turns 6 and 11) if the
+upgrade happened.
+`contest-rehearsal-s56-tsubame-m31` is 初志貫徹 雨夜燕 3270 (146/354/214,
+体力 31; panel 231/241/249%) with 一筆入魂, ending at 770. 夏夜に咲く思い出+
+gives an extra card use on turn 2 and then adds 4 on the 5th and 10th cards
+after it (turns 6 and 11, +10 each). On turn 6 一筆入魂 gives プライド and やる気
+4 → 8. Pride raises 紫電一閃's end-of-turn score and the good impression tick by
+min(好印象, やる気) × 2% for turns 6–8, and turn 12's 気分転換 scores 45 元気
+with no bonus (568 → 672).
+`contest-rehearsal-s56-kotone-m15` is 学園生活 藤田ことね 5364 (237/589/560,
+体力 27; panel 370/398/596%) with ちびども手作りメダル and 迷子のお呼び出し.
+迷子のお呼び出し adds 本番前夜+ to hand after the stage starts, and turn 1 plays
+it (好印象 0 → 5, やる気 0 → 4). Its `skillCardIds` leave 本番前夜+ out, so the
+replay can only use the copy the item made; with the default deck the harness
+would take a deck copy and drop the made one. The stage's effect fires on turns
+4 and 8, ending at 2,174. `contest-rehearsal-s56-misuzu-m14` is 初陣 秦谷美鈴
+5364 (839/296/303, 体力 27; panel 1118/261/387%) with 初陣の証・美鈴. The item
+sets 元気増加無効 to 2 at the start of turn 1, so 初めての息 gives no 元気
+(0 → 0), and adds やる気 8 at the start of turn 4 (6 → 14). Two 表現の基本 (once
+per stage) are in its `skillCardIds`, ending at 420.
+
+Stage 3 (`stageId` 195): 初星フラッグ（青）, the stage's own item, adds 全力値 5
+and grows the card (+25 score, +1 hit) when a card that sets 強気 is used, twice
+a stage. The game logs 「X」を成長 on the play that triggers it but scores that
+play without the growth; only later uses carry it. The 全力値 comes first: it
+is logged before the stance change. `contest-rehearsal-s56-misuzu-m01` is
+ゆっくり、一歩ずつ 秦谷美鈴 8187 (923/485/837, 体力 36; panel 1344/393/982%)
+with そよ風に揺れる髪飾り, ending at 40,180. Turn 2's 総合芸術 scores 861 =
+(7 + 15 + 10 熱意) × 2 (強気) × 1 hit, with no +25 and no extra hit, and turn
+4's はげしく scores 2,082 = (15 + 25 + 3 + 10) × 2 × 2 hits, carrying only the
+turn-2 growth. Its `-2` fixture is a second play (総合芸術 on turn 3,
+スターライト on turn 5 with 2 hits), ending at 25,674.
+`contest-rehearsal-s56-tsubame-m19` is 学園生活 雨夜燕 5301 (435/661/249,
+体力 31; panel 613/447/329%) with はばたくブローチ and ひとりだちシューズ: turn
+1's はげしく scores 184 = 15 × 2 × 1 hit while the log lists 「はげしく」を成長,
+ending at 3,274. 嬉しい誤算 was only played at 全力値 5 → 7, so its high-全力値
+branch isn't checked here.
+
+Stage 1 (`stageId` 193): `contest-rehearsal-s56-saki-7932` is Fighting My Way
+花海咲季 7932 as Main with 5289 as Sub, from the account's formation on
+2026-11-24 (760/791/802, 体力 47; panel 902/577/1186%), with 共に戦うタオル and
+星のリトルプリンス. One card a turn apart from turn 1, where the towel's extra use
+after ファンサ lets 大声援 follow. The game spends three visual turns on 集中-only
+cards (眼力, バランス感覚 twice), so it ends at 1,807, far under what the
+simulator's own play reaches. 好調 never reaches 8, so the stage's effect
+doesn't fire. Only score and 集中 are checked: the harness reads state after
+the next turn starts, so 元気 (リトルプリンス on visual turns) and 好調 read past
+the log's values on a turn's last card.
+`contest-rehearsal-s56-temari-5319-5613` is 一匹狼 月村手毬 5319 as Main with
+5613 as Sub (894/363/405, 体力 36; panel 1042/319/649%), with 私の「初」の楽譜,
+from the same formation on 2026-11-24. One card a turn; 眼力 is played twice,
+so the deck holds two copies. It ends at 2,728. Score and 集中 are checked, as
+above.
+
+Stage 2 (`stageId` 194), same day: `contest-rehearsal-s56-saki-7935-6552` is
+初声 花海咲季 7935 with 6552 (826/517/1215, 体力 40; panel 1219/412/1325%) and
+初声の証・咲季, one card a turn, ending at 4,797.
+`contest-rehearsal-s56-misuzu-5334-5364` is 初陣 秦谷美鈴 5334 with 5364
+(1155/254/303, 体力 32; panel 1450/238/387%) and 初陣の証・美鈴, one card a turn,
+ending at 1,772. Both check score only, after each turn's 好印象 tick.
+
+Stage 3 (`stageId` 195), same day: `contest-rehearsal-s56-misuzu-8187-6372`
+is ゆっくり、一歩ずつ 秦谷美鈴 8187 with 6372 (1101/561/924, 体力 41; panel
+1546/438/1069%) and そよ風に揺れる髪飾り, ending at 31,281. It plays up to
+three cards a turn (全力 on turn 5), スパート from 保留 on turn 5, and ハッピー♪
+twice, so the deck holds two copies of it and of スターライト.
+`contest-rehearsal-s56-tsubame-5301` is a second play of 5301 alone (as
+`contest-rehearsal-s56-tsubame-m19`), ending at 2,903, with 積み重ね moved to
+保留 on turn 10 and played from it on turn 11. Both check score only.
+
+Stage 3 again, 2026-11-28, with 9423 in place of 6372 as Sub:
+`contest-rehearsal-s56-misuzu-8187-9423` is ゆっくり、一歩ずつ 秦谷美鈴 8187 with
+9423 (1200/593/977, 体力 41; panel 1657/457/1116%) and そよ風に揺れる髪飾り, the
+only P-item the unit's loadout shows. Up to two cards a turn; スパート goes to
+保留 on turn 3 and is played on turn 6, 前途洋々 on turns 6, 8 and 11. It ends
+at 14,563, far under the simulator's own play (median about 38,700). 総合芸術
+was drawn once, on turn 7, when no 指針 was active, so it couldn't be played.
+Score is checked, and 元気 5 after turn 2.
+
+Stage 3 again, 2026-11-28, with 6372 back as Sub:
+`contest-rehearsal-s56-misuzu-8187-6372-2` is a second play of the
+`contest-rehearsal-s56-misuzu-8187-6372` loadout (same parameters, panel %,
+体力 and P-item), ending at 54,267. It plays up to three cards a turn
+(スターライト twice in 全力 on turn 5), スターライト on turns 5, 7, 8 and 12,
+総合芸術 on turn 10 under 強気, and アッチェレランド on turns 2 and 11. Score is
+checked.
+
+Stage 1 again, 2026-11-28, same unit:
+`contest-rehearsal-s56-saki-7932-2` is a second play of the
+`contest-rehearsal-s56-saki-7932` loadout (same parameters, panel %, 体力 and
+P-items), ending at 2,505. The turn order differs from the first play
+(visual, visual, vocal, vocal, visual, visual, dance, visual, vocal, dance,
+vocal, visual) with the same counts, first turn and last three turns. 共に戦うタオル
+fires on turn 1's 情熱ターン, so 試行錯誤 follows it; one card a turn after that,
+with 振る舞いの基本 on turns 6, 8 and 10 and 挑戦 on turn 12. Score and 集中 are
+checked, as above.
+
+Stage 1 again, 2026-11-28, same unit, two more plays:
+`contest-rehearsal-s56-saki-7932-3` is a third play of the
+`contest-rehearsal-s56-saki-7932` loadout (same parameters, panel %, 体力 and
+P-items), ending at 2,864, with the turn order visual, visual, visual, visual,
+vocal, vocal, vocal, dance, visual, dance, vocal, visual. Turn 1 plays
+バランス感覚 alone, so 共に戦うタオル fires on turn 2's 情熱ターン and 眼力 follows
+it; one card a turn after that, with 振る舞いの基本 on turns 6 and 7,
+絶対に負けない on turn 10 and 情熱ターン on turns 2, 8 and 12. Score and 集中 are
+checked, as above.
+
+`contest-rehearsal-s56-saki-7932-4` is a fourth play of the same loadout,
+ending at 3,339, with the turn order visual, vocal, visual, vocal, dance,
+visual, visual, vocal, visual, dance, vocal, visual. Turn 1 plays 表情の基本
+alone, so 共に戦うタオル fires on turn 2's アピールの基本 and 眼力 follows it; one
+card a turn after that, with 情熱ターン on turns 3, 6 and 9, 絶対に負けない on
+turn 11 and トークタイム on turn 12. Score and 集中 are checked, as above.
+
+Stage 1 unit 2 again, 2026-11-28:
+`contest-rehearsal-s56-temari-5319-5613-2` is a second play of the
+`contest-rehearsal-s56-temari-5319-5613` loadout (same parameters, panel %,
+体力 and P-item), ending at 2,372. Turn order: visual, vocal, visual, vocal,
+vocal, visual, dance, visual, visual, dance, vocal, visual. 私の「初」の楽譜
+fires on turns 1 and 4. On turn 4 練習再開！+ (好調 +3) sends ローン・ウルフ+ and
+バランス感覚 to the discard, draws 表情の基本 and 準備運動, and allows one more
+card, so 準備運動 follows it. One card a turn otherwise; 眼力 is played on
+turns 2 and 6 (two copies in the deck) and 準備運動 again on turn 7. Score and
+集中 are checked, as above, plus 好調 3 after 練習再開！+.
+
+Stage 2 unit 1 again, 2026-11-28:
+`contest-rehearsal-s56-saki-7935-6552-2` is a second play of the
+`contest-rehearsal-s56-saki-7935-6552` loadout (same parameters, panel %,
+体力 and P-item), ending at 4,516. Turn order: vocal, vocal, visual, vocal,
+visual, dance, vocal, vocal, visual, dance, visual, vocal. One card a turn:
+あふれる思い出 on turn 1, 今日もおはよう on turns 2, 7 and 9, リスタート on turns
+5 and 8, ラブリーウインク on turns 6 and 11, and 気分転換 on turn 12. Score is
+checked, after each turn's 好印象 tick.
+
+Stage 1 unit 2 again, 2026-11-28, two more plays:
+`contest-rehearsal-s56-temari-5319-5613-3` and `-4` are a third and fourth
+play of the `contest-rehearsal-s56-temari-5319-5613` loadout (same
+parameters, panel %, 体力 and P-item), ending at 3,119 and 3,175. Turn orders:
+visual, visual, vocal, vocal, visual, visual, dance, vocal, visual, dance,
+vocal, visual (third) and visual, visual, dance, vocal, visual, visual, vocal,
+vocal, visual, dance, vocal, visual (fourth). 私の「初」の楽譜 fires on turns 1
+and 3 in the third play and on turns 1 and 2 in the fourth, so the 集中
+checked on turn 2 (third) and turn 1 (fourth) already carries the next
+turn's +3. 練習再開！+ (好調 +3) is played on turn 3 in
+the third play (表情の基本 and バランス感覚 to the discard, トークタイム and 挑戦
+drawn, then 挑戦) and on turn 5 in the fourth (眼力 and アピールの基本 to the
+discard, 振る舞いの基本 and 試行錯誤 drawn, then 振る舞いの基本). One card a turn
+otherwise; 挑戦 is in both decks and トークタイム in the fourth's. Score and
+集中 are checked, as above, plus 好調 3 after 練習再開！+.
+
+Stage 2 unit 1 again, 2026-11-28, two more plays:
+`contest-rehearsal-s56-saki-7935-6552-3` and `-4` are a third and fourth play
+of the `contest-rehearsal-s56-saki-7935-6552` loadout (same parameters, panel
+%, 体力 and P-item), ending at 5,399 and 5,412. Turn orders: vocal, dance,
+vocal, visual, visual, vocal, visual, vocal, vocal, dance, visual, vocal
+(third) and vocal, vocal, vocal, dance, visual, visual, vocal, visual, vocal,
+dance, visual, vocal (fourth). One card a turn. The third play opens with
+意識の基本 and 目線の基本, plays リスタート on turns 3, 6 and 11, 今日もおはよう
+on turns 4 and 5, and ends with 初めての未来+; 叶えたい夢 is not played. The
+fourth plays 今日もおはよう on turns 1, 3, 8 and 10, リスタート on turns 2, 4
+and 9, 叶えたい夢 on turn 5, 初めての未来+ on turn 7 and 可愛い仕草 on turn 12.
+Score is checked, after each turn's 好印象 tick.

@@ -1,10 +1,13 @@
+import { EVENTS_RELEASED } from "@/utils/events";
 import {
   FaBook,
   FaCalculator,
   FaChartSimple,
   FaFilm,
+  FaFlag,
   FaPercent,
   FaTrophy,
+  FaUsers,
 } from "react-icons/fa6";
 
 export const TOOLS = {
@@ -38,4 +41,16 @@ export const TOOLS = {
     path: "/rehearsal",
     pinnable: true,
   },
+  sharedRuns: {
+    icon: <FaUsers />,
+    path: "/shared",
+    pinnable: true,
+  },
+  ...(EVENTS_RELEASED && {
+    events: {
+      icon: <FaFlag />,
+      path: "/events",
+      pinnable: false,
+    },
+  }),
 };

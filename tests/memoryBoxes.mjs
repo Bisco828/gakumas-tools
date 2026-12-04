@@ -24,9 +24,15 @@
  * heart) or "other" (a plain number); power is the total shown over the
  * memory's art.
  *
- * tests/fixtures/memory/account holds the account's 32 memories (ステージ tab,
- * phone 1080x2424, 2026-11-17, WebP q90). Card names are printed under each
- * card; every label was checked against its screen.
+ * tests/fixtures/memory/account holds the account's 66 memories (ステージ tab,
+ * phone 1080x2424, WebP q90): m01–m32 from 2026-11-17, m33–m55 from
+ * 2026-11-24, m56–m65 (清夏 ×3, 美鈴 ×7, made after 11-24) from 2026-11-27,
+ * m66 (美鈴) from 2026-11-28.
+ * Card names are printed under each card; every label was checked against its
+ * screen (m33–m55 from a line-by-line transcription of each screen, with each
+ * card's cost from its data, which matches all 160 costs labelled by eye on
+ * m01–m32; m56–m66 labelled by eye, each cost from its data matching the
+ * badge on screen).
  *
  * Usage:
  *   pnpm test:memory              # compare; non-zero exit on a new or fixed miss
@@ -35,12 +41,13 @@
  *   pnpm test:memory --icons      # rebuild bottom effect icon templates (with art and contest
  *                                 # labels), and check them leaving each screen out
  *
- * Tesseract auto-downloads its English language model on first run; the
- * harness directs that download into tests/.tesseract-cache/ (gitignored)
- * rather than the repo root.
+ * Tesseract's English model comes from the @tesseract.js-data/eng
+ * devDependency (4.0.0_best_int, the model the site loads for
+ * createWorker("eng", 1)), so the harness runs with no network.
  */
 import { readFileSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
 import { dirname, resolve, join, basename, parse } from "node:path";
 import sharp from "sharp";
 import * as ort from "onnxruntime-node";
@@ -87,7 +94,10 @@ const BADGE_DIGITS_PATH = join(
 const DIGITS = process.argv.includes("--digits");
 const ICONS = process.argv.includes("--icons");
 const OVERLAY_DIR = join(HARNESS_DIR, "overlays", "memory");
-const TESSERACT_CACHE = join(HARNESS_DIR, ".tesseract-cache");
+const TESSDATA = join(
+  dirname(createRequire(import.meta.url).resolve("@tesseract.js-data/eng/package.json")),
+  "4.0.0_best_int"
+);
 const PUBLIC = join(REPO_ROOT, "gakumas-tools/public");
 const SKILL_CARD_MODEL = join(PUBLIC, "skill_card_model.onnx");
 const SKILL_CARD_CLASSES = join(PUBLIC, "skill_card_classes.json");
@@ -97,8 +107,8 @@ const P_ITEM_CLASSES = join(PUBLIC, "p_item_classes.json");
 // Misses the importer makes today. Each is checked against the screen.
 const KNOWN = new Set([
   // The game's total differs from contest power recomputed from labels that match the screen
-  // (params, P-items and cards all right), so a data value or the formula is off. Cause not found yet.
-  "power: tests/fixtures/memory/account/m15.webp expected 5364 got 5385",
+  // (params, P-items and cards all right). m32 is the only labelled memory with N cards (3) and
+  // params under 100, and the gap is 37 per N card; which of the two it is is not settled yet.
   "power: tests/fixtures/memory/account/m32.webp expected 1683 got 1794",
 ]);
 
@@ -145,8 +155,10 @@ async function getModels() {
 let _ocrWorker;
 async function getOcrWorker() {
   if (!_ocrWorker) {
-    mkdirSync(TESSERACT_CACHE, { recursive: true });
-    _ocrWorker = await createWorker("eng", 1, { cachePath: TESSERACT_CACHE });
+    _ocrWorker = await createWorker("eng", 1, {
+      langPath: TESSDATA,
+      cacheMethod: "none",
+    });
   }
   return _ocrWorker;
 }
