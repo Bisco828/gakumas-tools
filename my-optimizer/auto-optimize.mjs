@@ -135,7 +135,8 @@ if (!isMainThread) {
   };
 
   const PRELIM_PATTERNS = 5; // テンプレ未登録プラン用の自動生成パターン数
-  const DEFAULT_FAST_MARGIN = 0.98; // confirmRuns 併用時の fastRuns 足切り緩和倍率
+  const DEFAULT_FAST_MARGIN = 1.0; // confirmRuns 併用時の fastRuns 足切り倍率
+  const DOUBLE_CHECK_SEED_OFFSET = 50000; // ダブルチェック用の独立シードオフセット
   const FINAL_EVAL_SEED = 99991; // 探索シードと独立した最終評価用シード
 
   const allCards = SkillCards.getAll();
@@ -335,7 +336,8 @@ if (!isMainThread) {
     return { items, cards, customs };
   }
 
-  // 候補リストを fastRuns で並列評価し、上位 confirmTopK 件のみ confirmRuns で再確認して最良候補を返す
+  // 候補リストを fastRuns で並列評価し、上位 confirmTopK 件を confirmRuns で再確認
+  // さらに currentState がある場合は独立シードで現ベストと1対1のダブルチェックを行い、両勝ち時のみ採用する
   async function pickBestCandidate(
     baseLoadout,
     candidates,
@@ -344,7 +346,8 @@ if (!isMainThread) {
     confirmRuns,
     confirmTopK,
     seed = 1,
-    fastMargin = DEFAULT_FAST_MARGIN
+    fastMargin = DEFAULT_FAST_MARGIN,
+    currentState = null
   ) {
     if (!candidates || candidates.length === 0) return null;
 
@@ -358,7 +361,7 @@ if (!isMainThread) {
     const passed = [];
     for (let i = 0; i < candidates.length; i++) {
       const fastScore = fastResults[i].avg;
-      if (useConfirm ? fastScore >= fastThreshold : fastScore > fastThreshold) {
+      if (fastScore > fastThreshold) {
         passed.push({ candidate: candidates[i], fastScore });
       }
     }
@@ -385,7 +388,27 @@ if (!isMainThread) {
       }
     }
 
-    return best ? { candidate: best, score: bestScore } : null;
+    if (!best) return null;
+
+    // 独立シードで現ベストと1対1のダブルチェック（両勝ちの場合のみ採用）
+    if (currentState) {
+      const verifySeed = seed + DOUBLE_CHECK_SEED_OFFSET;
+      const [curVerify, candVerify] = await evaluateBatch([
+        { loadout: toLoadout(baseLoadout, currentState), runs: confirmRuns, seed: verifySeed },
+        { loadout: toLoadout(baseLoadout, best.state), runs: confirmRuns, seed: verifySeed },
+      ]);
+
+      if (candVerify.avg <= curVerify.avg) {
+        return null;
+      }
+
+      return {
+        candidate: best,
+        score: Math.round((bestScore + candVerify.avg) / 2),
+      };
+    }
+
+    return { candidate: best, score: bestScore };
   }
 
   // テンプレのカードは固定したまま、そのステージに最適なPアイテムだけを探索
@@ -426,7 +449,8 @@ if (!isMainThread) {
         confirmRuns,
         confirmTopK,
         stepSeed,
-        fastMargin
+        fastMargin,
+        current
       );
       if (best) {
         currentScore = best.score;
@@ -503,7 +527,7 @@ if (!isMainThread) {
       }
 
       const supportFastRuns = Math.max(fastRuns, 60);
-      const supportTopK = Math.max(confirmTopK, 10);
+      const supportTopK = Math.max(confirmTopK, 5);
       const best = await pickBestCandidate(
         baseLoadout,
         candidates,
@@ -512,7 +536,8 @@ if (!isMainThread) {
         confirmRuns,
         supportTopK,
         stepSeed,
-        fastMargin
+        fastMargin,
+        current
       );
       if (best) {
         const { slot, cardId, customObj } = best.candidate;
@@ -730,7 +755,8 @@ if (!isMainThread) {
           confirmRuns,
           confirmTopK,
           stepSeed,
-          fastMargin
+          fastMargin,
+          current
         );
         if (best) {
           currentScore = best.score;
@@ -764,7 +790,8 @@ if (!isMainThread) {
             confirmRuns,
             confirmTopK,
             stepSeed,
-            fastMargin
+            fastMargin,
+            current
           );
           if (best) {
             currentScore = best.score;
@@ -799,7 +826,8 @@ if (!isMainThread) {
           confirmRuns,
           confirmTopK,
           stepSeed,
-          fastMargin
+          fastMargin,
+          current
         );
         if (best) {
           currentScore = best.score;
@@ -885,7 +913,8 @@ if (!isMainThread) {
           confirmRuns,
           confirmTopK,
           stepSeed,
-          fastMargin
+          fastMargin,
+          current
         );
 
         if (best) {
