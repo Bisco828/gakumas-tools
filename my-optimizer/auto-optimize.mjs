@@ -7,10 +7,10 @@ import { createSimulation } from "@/simulator";
 import { loadoutFromQuery, silenceConsole } from "../tests/lib.mjs";
 
 // 1回分のシミュレーション実行（ワーカー・メイン共通）
-async function evaluateLocal(loadout, runs) {
+async function evaluateLocal(loadout, runs, seed = 1) {
   const restore = silenceConsole();
   try {
-    resetRand(1);
+    resetRand(seed);
     const config = new IdolStageConfig(
       new IdolConfig(loadout),
       new StageConfig(Stages.getById(loadout.stageId)),
@@ -33,9 +33,9 @@ async function evaluateLocal(loadout, runs) {
 // ワーカースレッド側の処理
 if (!isMainThread) {
   parentPort.on("message", async (msg) => {
-    const { id, loadout, runs } = msg;
+    const { id, loadout, runs, seed = 1 } = msg;
     try {
-      const result = await evaluateLocal(loadout, runs);
+      const result = await evaluateLocal(loadout, runs, seed);
       parentPort.postMessage({ id, result });
     } catch (err) {
       parentPort.postMessage({ id, error: err?.message || String(err) });
@@ -84,24 +84,29 @@ if (!isMainThread) {
         const worker = this.idle.pop();
         const task = this.queue.shift();
         this.pending.set(task.id, { resolve: task.resolve, reject: task.reject });
-        worker.postMessage({ id: task.id, loadout: task.loadout, runs: task.runs });
+        worker.postMessage({
+          id: task.id,
+          loadout: task.loadout,
+          runs: task.runs,
+          seed: task.seed,
+        });
       }
     }
 
-    evaluate(loadout, runs) {
+    evaluate(loadout, runs, seed = 1) {
       if (this.workers.length === 0) {
-        return evaluateLocal(loadout, runs);
+        return evaluateLocal(loadout, runs, seed);
       }
       return new Promise((resolve, reject) => {
         const id = this.nextId++;
-        this.queue.push({ id, loadout, runs, resolve, reject });
+        this.queue.push({ id, loadout, runs, seed, resolve, reject });
         this._drain();
       });
     }
 
     evaluateBatch(tasks) {
       if (!tasks || tasks.length === 0) return Promise.resolve([]);
-      return Promise.all(tasks.map((t) => this.evaluate(t.loadout, t.runs)));
+      return Promise.all(tasks.map((t) => this.evaluate(t.loadout, t.runs, t.seed ?? 1)));
     }
 
     async destroy() {
@@ -130,6 +135,8 @@ if (!isMainThread) {
   };
 
   const PRELIM_PATTERNS = 5; // テンプレ未登録プラン用の自動生成パターン数
+  const DEFAULT_FAST_MARGIN = 0.98; // confirmRuns 併用時の fastRuns 足切り緩和倍率
+  const FINAL_EVAL_SEED = 99991; // 探索シードと独立した最終評価用シード
 
   const allCards = SkillCards.getAll();
   const allItems = PItems.getAll();
@@ -140,7 +147,7 @@ if (!isMainThread) {
   const customById = new Map(allCustoms.map((c) => [String(c.id), c]));
 
   let evalPool = null;
-  const evaluate = (loadout, runs) => evalPool.evaluate(loadout, runs);
+  const evaluate = (loadout, runs, seed = 1) => evalPool.evaluate(loadout, runs, seed);
   const evaluateBatch = (tasks) => evalPool.evaluateBatch(tasks);
 
   // 固定シード用の乱数生成器（Mulberry32）
@@ -329,17 +336,29 @@ if (!isMainThread) {
   }
 
   // 候補リストを fastRuns で並列評価し、上位 confirmTopK 件のみ confirmRuns で再確認して最良候補を返す
-  async function pickBestCandidate(baseLoadout, candidates, currentScore, fastRuns, confirmRuns, confirmTopK) {
+  async function pickBestCandidate(
+    baseLoadout,
+    candidates,
+    currentScore,
+    fastRuns,
+    confirmRuns,
+    confirmTopK,
+    seed = 1,
+    fastMargin = DEFAULT_FAST_MARGIN
+  ) {
     if (!candidates || candidates.length === 0) return null;
 
     const fastResults = await evaluateBatch(
-      candidates.map((c) => ({ loadout: toLoadout(baseLoadout, c.state), runs: fastRuns }))
+      candidates.map((c) => ({ loadout: toLoadout(baseLoadout, c.state), runs: fastRuns, seed }))
     );
+
+    const useConfirm = confirmRuns > fastRuns;
+    const fastThreshold = useConfirm ? currentScore * fastMargin : currentScore;
 
     const passed = [];
     for (let i = 0; i < candidates.length; i++) {
       const fastScore = fastResults[i].avg;
-      if (fastScore > currentScore) {
+      if (useConfirm ? fastScore >= fastThreshold : fastScore > fastThreshold) {
         passed.push({ candidate: candidates[i], fastScore });
       }
     }
@@ -347,14 +366,13 @@ if (!isMainThread) {
 
     passed.sort((a, b) => b.fastScore - a.fastScore);
 
-    const useConfirm = confirmRuns > fastRuns;
     if (!useConfirm) {
       return { candidate: passed[0].candidate, score: passed[0].fastScore };
     }
 
     const topK = passed.slice(0, Math.max(1, confirmTopK));
     const confirmResults = await evaluateBatch(
-      topK.map((p) => ({ loadout: toLoadout(baseLoadout, p.candidate.state), runs: confirmRuns }))
+      topK.map((p) => ({ loadout: toLoadout(baseLoadout, p.candidate.state), runs: confirmRuns, seed }))
     );
 
     let best = null;
@@ -379,13 +397,19 @@ if (!isMainThread) {
     confirmRuns = fastRuns,
     itemStart = 1,
     silent = true,
-    confirmTopK = 3
+    confirmTopK = 3,
+    fastMargin = DEFAULT_FAST_MARGIN
   ) {
     let current = structuredClone(state);
     const useConfirm = confirmRuns > fastRuns;
-    let currentScore = (await evaluate(toLoadout(baseLoadout, current), useConfirm ? confirmRuns : fastRuns)).avg;
+    const baseEvalRuns = useConfirm ? confirmRuns : fastRuns;
+    let stepSeed = 6001;
+    let currentScore = (await evaluate(toLoadout(baseLoadout, current), baseEvalRuns, stepSeed)).avg;
 
     for (let slot = itemStart; slot < Math.min(4, current.items.length); slot++) {
+      stepSeed++;
+      currentScore = (await evaluate(toLoadout(baseLoadout, current), baseEvalRuns, stepSeed)).avg;
+
       const candidates = [];
       for (const cand of itemPool) {
         if (cand.id === current.items[slot] || current.items.includes(cand.id)) continue;
@@ -400,7 +424,9 @@ if (!isMainThread) {
         currentScore,
         fastRuns,
         confirmRuns,
-        confirmTopK
+        confirmTopK,
+        stepSeed,
+        fastMargin
       );
       if (best) {
         currentScore = best.score;
@@ -420,14 +446,17 @@ if (!isMainThread) {
     fastRuns,
     customMaxMap = DEFAULT_CUSTOM_MAX_OVERRIDES,
     confirmRuns = fastRuns,
-    confirmTopK = 3
+    confirmTopK = 3,
+    fastMargin = DEFAULT_FAST_MARGIN
   ) {
     const supportPool = cardPool.filter((c) => isSupportCard(c));
     if (supportPool.length === 0) return state;
 
     let current = structuredClone(state);
     const useConfirm = confirmRuns > fastRuns;
-    let currentScore = (await evaluate(toLoadout(baseLoadout, current), useConfirm ? confirmRuns : fastRuns)).avg;
+    const baseEvalRuns = useConfirm ? confirmRuns : fastRuns;
+    let stepSeed = 4001;
+    let currentScore = (await evaluate(toLoadout(baseLoadout, current), baseEvalRuns, stepSeed)).avg;
 
     const groups = [
       { name: "メイン", slots: [1, 2, 3, 4, 5] },
@@ -435,6 +464,9 @@ if (!isMainThread) {
     ];
 
     for (const group of groups) {
+      stepSeed++;
+      currentScore = (await evaluate(toLoadout(baseLoadout, current), baseEvalRuns, stepSeed)).avg;
+
       const existingSupportSlot = group.slots.find((s) => isSupportCard(cardById.get(current.cards[s])));
       let targetSlots;
       if (existingSupportSlot !== undefined) {
@@ -478,7 +510,9 @@ if (!isMainThread) {
         currentScore,
         supportFastRuns,
         confirmRuns,
-        supportTopK
+        supportTopK,
+        stepSeed,
+        fastMargin
       );
       if (best) {
         const { slot, cardId, customObj } = best.candidate;
@@ -663,17 +697,23 @@ if (!isMainThread) {
     fastRuns,
     silent = false,
     confirmRuns = fastRuns,
-    confirmTopK = 3
+    confirmTopK = 3,
+    fastMargin = DEFAULT_FAST_MARGIN
   ) {
     let current = structuredClone(state);
     const useConfirm = confirmRuns > fastRuns;
-    let currentScore = (await evaluate(toLoadout(baseLoadout, current), useConfirm ? confirmRuns : fastRuns)).avg;
+    const baseEvalRuns = useConfirm ? confirmRuns : fastRuns;
+    let stepSeed = 101;
+    let currentScore = (await evaluate(toLoadout(baseLoadout, current), baseEvalRuns, stepSeed)).avg;
 
     for (let pass = 1; pass <= passes; pass++) {
       let improved = false;
 
       const itemStart = hasOwnItem ? 1 : 0;
       for (let slot = itemStart; slot < Math.min(4, current.items.length); slot++) {
+        stepSeed++;
+        currentScore = (await evaluate(toLoadout(baseLoadout, current), baseEvalRuns, stepSeed)).avg;
+
         const candidates = [];
         for (const cand of itemPool) {
           if (cand.id === current.items[slot] || current.items.includes(cand.id)) continue;
@@ -688,7 +728,9 @@ if (!isMainThread) {
           currentScore,
           fastRuns,
           confirmRuns,
-          confirmTopK
+          confirmTopK,
+          stepSeed,
+          fastMargin
         );
         if (best) {
           currentScore = best.score;
@@ -702,6 +744,9 @@ if (!isMainThread) {
 
         if (hasOwnCard && slot === 6) {
           if (!subCardPool || subCardPool.length <= 1) continue;
+          stepSeed++;
+          currentScore = (await evaluate(toLoadout(baseLoadout, current), baseEvalRuns, stepSeed)).avg;
+
           const candidates = [];
           for (const cand of subCardPool) {
             if (cand.id === current.cards[slot]) continue;
@@ -717,7 +762,9 @@ if (!isMainThread) {
             currentScore,
             fastRuns,
             confirmRuns,
-            confirmTopK
+            confirmTopK,
+            stepSeed,
+            fastMargin
           );
           if (best) {
             currentScore = best.score;
@@ -727,6 +774,9 @@ if (!isMainThread) {
           }
           continue;
         }
+
+        stepSeed++;
+        currentScore = (await evaluate(toLoadout(baseLoadout, current), baseEvalRuns, stepSeed)).avg;
 
         const groupAlreadyHasSupport = hasSupportCardInGroup(current.cards, slot);
         const candidates = [];
@@ -747,7 +797,9 @@ if (!isMainThread) {
           currentScore,
           fastRuns,
           confirmRuns,
-          confirmTopK
+          confirmTopK,
+          stepSeed,
+          fastMargin
         );
         if (best) {
           currentScore = best.score;
@@ -771,13 +823,16 @@ if (!isMainThread) {
     fastRuns,
     customMaxMap = DEFAULT_CUSTOM_MAX_OVERRIDES,
     confirmRuns = fastRuns,
-    confirmTopK = 3
+    confirmTopK = 3,
+    fastMargin = DEFAULT_FAST_MARGIN
   ) {
     if (maxNormalCards <= 0) return state;
 
     let current = structuredClone(state);
     const useConfirm = confirmRuns > fastRuns;
-    let currentScore = (await evaluate(toLoadout(baseLoadout, current), useConfirm ? confirmRuns : fastRuns)).avg;
+    const baseEvalRuns = useConfirm ? confirmRuns : fastRuns;
+    let stepSeed = 2001;
+    let currentScore = (await evaluate(toLoadout(baseLoadout, current), baseEvalRuns, stepSeed)).avg;
 
     const groups = [
       { name: "メイン", slots: [0, 1, 2, 3, 4, 5] },
@@ -786,6 +841,9 @@ if (!isMainThread) {
 
     for (const group of groups) {
       for (let step = 0; step < 12; step++) {
+        stepSeed++;
+        currentScore = (await evaluate(toLoadout(baseLoadout, current), baseEvalRuns, stepSeed)).avg;
+
         let customizedNormalCount = 0;
         for (const slot of group.slots) {
           const card = cardById.get(current.cards[slot]);
@@ -825,7 +883,9 @@ if (!isMainThread) {
           currentScore,
           fastRuns,
           confirmRuns,
-          confirmTopK
+          confirmTopK,
+          stepSeed,
+          fastMargin
         );
 
         if (best) {
@@ -945,7 +1005,7 @@ if (!isMainThread) {
             if (subCard) state.cards[6] = subCard.id;
 
             const label = ownCards.length > 1 && ownCard ? `${tplName} / ${ownCard.name}` : tplName;
-            evalEntries.push({ state, tplName: label, loadout: toLoadout(idolLoadout, state), runs: 50 });
+            evalEntries.push({ state, tplName: label, loadout: toLoadout(idolLoadout, state), runs: 50, seed: 1 });
           }
         }
       }
@@ -1001,6 +1061,7 @@ if (!isMainThread) {
     const fastRuns = cfg.search?.fastRuns ?? 20;
     const confirmRuns = cfg.search?.confirmRuns ?? 150;
     const confirmTopK = cfg.search?.confirmTopK ?? 3;
+    const fastMargin = cfg.search?.fastMargin ?? DEFAULT_FAST_MARGIN;
     const finalRuns = cfg.search?.finalRuns ?? 500;
     const includeR = cfg.search?.includeR ?? false;
     const maxCustomCards = cfg.search?.maxCustomPerCard ?? 2;
@@ -1040,7 +1101,7 @@ if (!isMainThread) {
               const cand = structuredClone(baseInit);
               cand.cards[0] = oc.id;
               cand.cards[6] = sc.id;
-              initEntries.push({ state: cand, loadout: toLoadout(idolLoadout, cand), runs: 30 });
+              initEntries.push({ state: cand, loadout: toLoadout(idolLoadout, cand), runs: 30, seed: 1 });
             }
           }
           const initResults = await evaluateBatch(initEntries);
@@ -1068,7 +1129,8 @@ if (!isMainThread) {
         fastRuns,
         false,
         confirmRuns,
-        confirmTopK
+        confirmTopK,
+        fastMargin
       );
       const customOptimized = await optimizeCustomizations(
         idolLoadout,
@@ -1077,7 +1139,8 @@ if (!isMainThread) {
         fastRuns,
         customMaxMap,
         confirmRuns,
-        confirmTopK
+        confirmTopK,
+        fastMargin
       );
       const supportOptimized = await optimizeSupportCardsWithCustoms(
         idolLoadout,
@@ -1086,7 +1149,8 @@ if (!isMainThread) {
         fastRuns,
         customMaxMap,
         confirmRuns,
-        confirmTopK
+        confirmTopK,
+        fastMargin
       );
       const fullOptimized = await optimizeItemsOnly(
         idolLoadout,
@@ -1096,10 +1160,11 @@ if (!isMainThread) {
         confirmRuns,
         ownItem ? 1 : 0,
         false,
-        confirmTopK
+        confirmTopK,
+        fastMargin
       );
 
-      const finalStats = await evaluate(toLoadout(idolLoadout, fullOptimized), finalRuns);
+      const finalStats = await evaluate(toLoadout(idolLoadout, fullOptimized), finalRuns, FINAL_EVAL_SEED);
       const subIdolLabel = getSubIdolLabel(fullOptimized.cards[6], pIdol);
 
       summary.push({
@@ -1142,8 +1207,8 @@ if (!isMainThread) {
           pairB.customs[6] = {};
 
           const [resA, resB] = await evaluateBatch([
-            { loadout: toLoadout(idolLoadout, pairA), runs: 50 },
-            { loadout: toLoadout(idolLoadout, pairB), runs: 50 },
+            { loadout: toLoadout(idolLoadout, pairA), runs: 50, seed: 1 },
+            { loadout: toLoadout(idolLoadout, pairB), runs: 50, seed: 1 },
           ]);
           const bothStart = resB.avg > resA.avg ? pairB : pairA;
 
@@ -1159,7 +1224,8 @@ if (!isMainThread) {
             fastRuns,
             false,
             confirmRuns,
-            confirmTopK
+            confirmTopK,
+            fastMargin
           );
           const bothCustom = await optimizeCustomizations(
             idolLoadout,
@@ -1168,7 +1234,8 @@ if (!isMainThread) {
             fastRuns,
             customMaxMap,
             confirmRuns,
-            confirmTopK
+            confirmTopK,
+            fastMargin
           );
           const bothSupport = await optimizeSupportCardsWithCustoms(
             idolLoadout,
@@ -1177,7 +1244,8 @@ if (!isMainThread) {
             fastRuns,
             customMaxMap,
             confirmRuns,
-            confirmTopK
+            confirmTopK,
+            fastMargin
           );
           const bothFull = await optimizeItemsOnly(
             idolLoadout,
@@ -1187,9 +1255,10 @@ if (!isMainThread) {
             confirmRuns,
             ownItem ? 1 : 0,
             false,
-            confirmTopK
+            confirmTopK,
+            fastMargin
           );
-          const bothStats = await evaluate(toLoadout(idolLoadout, bothFull), finalRuns);
+          const bothStats = await evaluate(toLoadout(idolLoadout, bothFull), finalRuns, FINAL_EVAL_SEED);
 
           summary.push({
             キャラ: `${label} [両面]`,
