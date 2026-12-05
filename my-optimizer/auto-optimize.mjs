@@ -166,6 +166,16 @@ if (!isMainThread) {
   const randPick = (arr, rng = Math.random) => arr[Math.floor(rng() * arr.length)];
   const isSupportCard = (card) => card?.sourceType === "support";
 
+  // デッキ全体（メイン＋サブ）のサポカ枚数をカウント（excludeSlot を除外可能）
+  function countSupportCards(cards, excludeSlot = -1) {
+    let count = 0;
+    for (let i = 0; i < cards.length; i++) {
+      if (i === excludeSlot) continue;
+      if (isSupportCard(cardById.get(cards[i]))) count++;
+    }
+    return count;
+  }
+
   // カード個別の強化可能数（カスタム上限）デフォルト辞書（末尾の"+"なしでも一致）
   const DEFAULT_CUSTOM_MAX_OVERRIDES = {
     シュプレヒコール: 1,
@@ -286,7 +296,7 @@ if (!isMainThread) {
   }
 
   // templates.json の1定義から初期stateを作成（Pアイテムはランダム初期化後、自動最適化）
-  function buildStateFromTemplate(tpl, plan, cardPool, itemPool, rng) {
+  function buildStateFromTemplate(tpl, plan, cardPool, itemPool, rng, maxSupportCards = 1) {
     const items = [];
     let itemGuard = 0;
     while (items.length < 4 && itemPool.length > 0 && itemGuard++ < 200) {
@@ -296,6 +306,7 @@ if (!isMainThread) {
 
     const cards = [];
     const customs = [];
+    let totalSupport = 0;
 
     const fillGroup = (specs, targetLen) => {
       cards.push(cardPool[0].id);
@@ -305,7 +316,10 @@ if (!isMainThread) {
       for (const spec of (specs || []).slice(0, 5)) {
         const parsed = parseCardSpec(spec, plan);
         if (parsed) {
-          if (isSupportCard(cardById.get(parsed.cardId))) hasSupport = true;
+          if (isSupportCard(cardById.get(parsed.cardId))) {
+            hasSupport = true;
+            totalSupport++;
+          }
           cards.push(parsed.cardId);
           customs.push(parsed.customs);
         }
@@ -315,16 +329,25 @@ if (!isMainThread) {
       while (cards.length < targetLen && cardPool.length > 0 && guard++ < 500) {
         const pick = randPick(cardPool, rng);
         if (pick.unique && cards.includes(pick.id)) continue;
-        if (isSupportCard(pick) && hasSupport) continue;
-        if (isSupportCard(pick)) hasSupport = true;
+        if (isSupportCard(pick) && (hasSupport || totalSupport >= maxSupportCards)) continue;
+        if (isSupportCard(pick)) {
+          hasSupport = true;
+          totalSupport++;
+        }
         cards.push(pick.id);
         customs.push({});
       }
       while (cards.length < targetLen && cardPool.length > 0) {
         const pick =
-          cardPool.find((c) => !(c.unique && cards.includes(c.id)) && (!isSupportCard(c) || !hasSupport)) ||
-          cardPool[0];
-        if (isSupportCard(pick)) hasSupport = true;
+          cardPool.find(
+            (c) =>
+              !(c.unique && cards.includes(c.id)) &&
+              (!isSupportCard(c) || (!hasSupport && totalSupport < maxSupportCards))
+          ) || cardPool[0];
+        if (isSupportCard(pick)) {
+          hasSupport = true;
+          totalSupport++;
+        }
         cards.push(pick.id);
         customs.push({});
       }
@@ -464,7 +487,7 @@ if (!isMainThread) {
     return current;
   }
 
-  // カスタム最適化後に、メイン・サブのサポカ枠を「カスタム込み」で再最適化する
+  // カスタム最適化後に、メイン・サブのサポカ枠を「カスタム込み」で再最適化する（合計 maxSupportCards 枚まで）
   async function optimizeSupportCardsWithCustoms(
     baseLoadout,
     state,
@@ -473,8 +496,10 @@ if (!isMainThread) {
     customMaxMap = DEFAULT_CUSTOM_MAX_OVERRIDES,
     confirmRuns = fastRuns,
     confirmTopK = 3,
-    fastMargin = DEFAULT_FAST_MARGIN
+    fastMargin = DEFAULT_FAST_MARGIN,
+    maxSupportCards = 1
   ) {
+    if (maxSupportCards <= 0) return state;
     const supportPool = cardPool.filter((c) => isSupportCard(c));
     if (supportPool.length === 0) return state;
 
@@ -496,8 +521,13 @@ if (!isMainThread) {
       const existingSupportSlot = group.slots.find((s) => isSupportCard(cardById.get(current.cards[s])));
       let targetSlots;
       if (existingSupportSlot !== undefined) {
+        // すでにこのグループにサポカがある場合は、その枠の差し替えのみ探索（合計枚数は増えない）
         targetSlots = [existingSupportSlot];
       } else {
+        // このグループにサポカがない場合、デッキ全体で上限に達していれば新規追加しない
+        if (countSupportCards(current.cards) >= maxSupportCards) {
+          continue;
+        }
         const uncustomizedSlots = group.slots.filter(
           (s) => Object.values(current.customs[s] || {}).reduce((a, b) => a + b, 0) === 0
         );
@@ -663,7 +693,7 @@ if (!isMainThread) {
     return false;
   }
 
-  function createInitialState(ownCard, subOwnCard, ownItem, cardPool, itemPool, rng = Math.random) {
+  function createInitialState(ownCard, subOwnCard, ownItem, cardPool, itemPool, rng = Math.random, maxSupportCards = 1) {
     const items = ownItem ? [ownItem.id] : [];
     let itemGuard = 0;
     while (items.length < 4 && itemPool.length > 0 && itemGuard++ < 200) {
@@ -672,13 +702,17 @@ if (!isMainThread) {
     }
 
     const cards = ownCard ? [ownCard.id] : [];
+    let totalSupport = 0;
     let mainHasSupport = false;
     let mainGuard = 0;
     while (cards.length < 6 && cardPool.length > 0 && mainGuard++ < 500) {
       const pick = randPick(cardPool, rng);
       if (pick.unique && cards.includes(pick.id)) continue;
-      if (isSupportCard(pick) && mainHasSupport) continue;
-      if (isSupportCard(pick)) mainHasSupport = true;
+      if (isSupportCard(pick) && (mainHasSupport || totalSupport >= maxSupportCards)) continue;
+      if (isSupportCard(pick)) {
+        mainHasSupport = true;
+        totalSupport++;
+      }
       cards.push(pick.id);
     }
     while (cards.length < 6 && cardPool.length > 0) {
@@ -692,8 +726,11 @@ if (!isMainThread) {
     while (cards.length < 12 && cardPool.length > 0 && subGuard++ < 500) {
       const pick = randPick(cardPool, rng);
       if (pick.unique && cards.includes(pick.id)) continue;
-      if (isSupportCard(pick) && subHasSupport) continue;
-      if (isSupportCard(pick)) subHasSupport = true;
+      if (isSupportCard(pick) && (subHasSupport || totalSupport >= maxSupportCards)) continue;
+      if (isSupportCard(pick)) {
+        subHasSupport = true;
+        totalSupport++;
+      }
       cards.push(pick.id);
     }
     while (cards.length < 12 && cardPool.length > 0) {
@@ -725,7 +762,8 @@ if (!isMainThread) {
     silent = false,
     confirmRuns = fastRuns,
     confirmTopK = 3,
-    fastMargin = DEFAULT_FAST_MARGIN
+    fastMargin = DEFAULT_FAST_MARGIN,
+    maxSupportCards = 1
   ) {
     let current = structuredClone(state);
     const useConfirm = confirmRuns > fastRuns;
@@ -808,11 +846,12 @@ if (!isMainThread) {
         currentScore = (await evaluate(toLoadout(baseLoadout, current), baseEvalRuns, stepSeed)).avg;
 
         const groupAlreadyHasSupport = hasSupportCardInGroup(current.cards, slot);
+        const otherSupportCount = countSupportCards(current.cards, slot);
         const candidates = [];
         for (const cand of cardPool) {
           if (cand.id === current.cards[slot]) continue;
           if (cand.unique && current.cards.some((id, idx) => idx !== slot && id === cand.id)) continue;
-          if (isSupportCard(cand) && groupAlreadyHasSupport) continue;
+          if (isSupportCard(cand) && (groupAlreadyHasSupport || otherSupportCount >= maxSupportCards)) continue;
 
           const next = structuredClone(current);
           next.cards[slot] = cand.id;
@@ -962,7 +1001,7 @@ if (!isMainThread) {
   }
 
   // 予選（templates.json があるプランはテンプレ＋最適Pアイテム、未登録プランは5パターン自動生成）
-  async function selectTopSSR(stage, baseLoadout, topN, includeR, ownedSet, baseParams, paramMode) {
+  async function selectTopSSR(stage, baseLoadout, topN, includeR, ownedSet, baseParams, paramMode, maxSupportCards = 1) {
     const stagePlan = stage?.plan && stage.plan !== "free" ? stage.plan : null;
 
     const candidates = PIdols.getAll().filter((p) => {
@@ -1003,7 +1042,7 @@ if (!isMainThread) {
         for (let i = 0; i < definedList.length; i++) {
           const tpl = definedList[i];
           const rng = createSeededRng((i + 1) * 1000 + stage.id);
-          const rawState = buildStateFromTemplate(tpl, plan, cardPool, itemPool, rng);
+          const rawState = buildStateFromTemplate(tpl, plan, cardPool, itemPool, rng, maxSupportCards);
           const optState = await optimizeItemsOnly(baseLoadout, rawState, itemPool, 50);
           templates.push({ name: tpl.name || `テンプレ${i + 1}`, state: optState });
         }
@@ -1013,8 +1052,23 @@ if (!isMainThread) {
         const templates = [];
         for (let seed = 1; seed <= PRELIM_PATTERNS; seed++) {
           const rng = createSeededRng(seed * 1000 + stage.id);
-          const init = createInitialState(null, null, null, cardPool, itemPool, rng);
-          const template = await optimizeDeck(baseLoadout, init, false, false, cardPool, itemPool, [], 1, 15, true);
+          const init = createInitialState(null, null, null, cardPool, itemPool, rng, maxSupportCards);
+          const template = await optimizeDeck(
+            baseLoadout,
+            init,
+            false,
+            false,
+            cardPool,
+            itemPool,
+            [],
+            1,
+            15,
+            true,
+            15,
+            3,
+            DEFAULT_FAST_MARGIN,
+            maxSupportCards
+          );
           templates.push({ name: `自動#${seed}`, state: template });
         }
         planTemplates.set(plan, templates);
@@ -1101,6 +1155,7 @@ if (!isMainThread) {
     const finalRuns = cfg.search?.finalRuns ?? 500;
     const includeR = cfg.search?.includeR ?? false;
     const maxCustomCards = cfg.search?.maxCustomPerCard ?? 2;
+    const maxSupportCards = cfg.search?.maxSupportCards ?? 1;
     const customMaxMap = loadCustomMaxMap(cfg.customMaxOverrides || {});
 
     let targetEntries = [];
@@ -1108,7 +1163,16 @@ if (!isMainThread) {
       const topN = cfg.onlyOwned
         ? (cfg.autoTopNOwned ?? 5)
         : (cfg.autoTopNAll ?? 8);
-      targetEntries = await selectTopSSR(stage, baseLoadout, topN, includeR, ownedSet, cfg.params, paramMode);
+      targetEntries = await selectTopSSR(
+        stage,
+        baseLoadout,
+        topN,
+        includeR,
+        ownedSet,
+        cfg.params,
+        paramMode,
+        maxSupportCards
+      );
     } else {
       targetEntries = cfg.pIdolIds
         .map((id) => ({ pIdol: PIdols.getById(id), initState: null }))
@@ -1124,11 +1188,19 @@ if (!isMainThread) {
       const { ownCard, ownCards, ownItem } = getOwnAssets(pIdol);
       const subCardPool = getSubOwnCards(pIdol, ownedSet);
       const { cardPool, itemPool } = buildPlanPools(pIdol.plan, includeR);
-      console.log(`\n▶ 本選ガチ探索: ${label} [Vo:${vo} / Da:${da} / Vi:${vi}] (サブ候補: ${subCardPool.length}種)`);
+      console.log(`\n▶ 本選ガチ探索: ${label} [Vo:${vo} / Da:${da} / Vi:${vi}] (サブ候補: ${subCardPool.length}種 / サポカ上限: ${maxSupportCards}枚)`);
 
       let startState = presetState;
       if (!startState) {
-        const baseInit = createInitialState(ownCard, subCardPool[0] || ownCard, ownItem, cardPool, itemPool, createSeededRng(pIdol.id));
+        const baseInit = createInitialState(
+          ownCard,
+          subCardPool[0] || ownCard,
+          ownItem,
+          cardPool,
+          itemPool,
+          createSeededRng(pIdol.id),
+          maxSupportCards
+        );
         if (ownCards.length >= 2) {
           const initEntries = [];
           const subTargets = subCardPool.length > 0 ? subCardPool : ownCards;
@@ -1166,7 +1238,8 @@ if (!isMainThread) {
         false,
         confirmRuns,
         confirmTopK,
-        fastMargin
+        fastMargin,
+        maxSupportCards
       );
       const customOptimized = await optimizeCustomizations(
         idolLoadout,
@@ -1186,7 +1259,8 @@ if (!isMainThread) {
         customMaxMap,
         confirmRuns,
         confirmTopK,
-        fastMargin
+        fastMargin,
+        maxSupportCards
       );
       const fullOptimized = await optimizeItemsOnly(
         idolLoadout,
@@ -1261,7 +1335,8 @@ if (!isMainThread) {
             false,
             confirmRuns,
             confirmTopK,
-            fastMargin
+            fastMargin,
+            maxSupportCards
           );
           const bothCustom = await optimizeCustomizations(
             idolLoadout,
@@ -1281,7 +1356,8 @@ if (!isMainThread) {
             customMaxMap,
             confirmRuns,
             confirmTopK,
-            fastMargin
+            fastMargin,
+            maxSupportCards
           );
           const bothFull = await optimizeItemsOnly(
             idolLoadout,
