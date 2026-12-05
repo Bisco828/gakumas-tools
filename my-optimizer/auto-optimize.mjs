@@ -4,6 +4,7 @@ import { Worker, isMainThread, parentPort } from "node:worker_threads";
 import { IdolConfig, IdolStageConfig, StageConfig, resetRand } from "gakumas-engine";
 import { Stages, SkillCards, PItems, PIdols, Idols, Customizations } from "gakumas-data";
 import { createSimulation } from "@/simulator";
+import { loadoutToSearchParams } from "gakumas-loadout";
 import { loadoutFromQuery, silenceConsole } from "../tests/lib.mjs";
 
 // 1回分のシミュレーション実行（ワーカー・メイン共通）
@@ -46,7 +47,6 @@ if (!isMainThread) {
   // メインスレッド処理
   // ============================================================================
 
-  // 並列評価用ワーカープール
   class EvalPool {
     constructor(workerCount) {
       this.workerCount = Math.max(1, workerCount);
@@ -70,9 +70,7 @@ if (!isMainThread) {
               else job.resolve(result);
             }
           });
-          worker.on("error", (err) => {
-            console.error("  [Worker Error]", err);
-          });
+          worker.on("error", (err) => console.error("  [Worker Error]", err));
           this.workers.push(worker);
           this.idle.push(worker);
         }
@@ -84,19 +82,12 @@ if (!isMainThread) {
         const worker = this.idle.pop();
         const task = this.queue.shift();
         this.pending.set(task.id, { resolve: task.resolve, reject: task.reject });
-        worker.postMessage({
-          id: task.id,
-          loadout: task.loadout,
-          runs: task.runs,
-          seed: task.seed,
-        });
+        worker.postMessage({ id: task.id, loadout: task.loadout, runs: task.runs, seed: task.seed });
       }
     }
 
     evaluate(loadout, runs, seed = 1) {
-      if (this.workers.length === 0) {
-        return evaluateLocal(loadout, runs, seed);
-      }
+      if (this.workers.length === 0) return evaluateLocal(loadout, runs, seed);
       return new Promise((resolve, reject) => {
         const id = this.nextId++;
         this.queue.push({ id, loadout, runs, seed, resolve, reject });
@@ -134,10 +125,10 @@ if (!isMainThread) {
     氷渡香名江: ["vi", "vo", "da"],
   };
 
-  const PRELIM_PATTERNS = 5; // テンプレ未登録プラン用の自動生成パターン数
-  const DEFAULT_FAST_MARGIN = 1.0; // confirmRuns 併用時の fastRuns 足切り倍率
-  const DOUBLE_CHECK_SEED_OFFSET = 50000; // ダブルチェック用の独立シードオフセット
-  const FINAL_EVAL_SEED = 99991; // 探索シードと独立した最終評価用シード
+  const PRELIM_PATTERNS = 5;
+  const DEFAULT_FAST_MARGIN = 1.0;
+  const DOUBLE_CHECK_SEED_OFFSET = 50000;
+  const FINAL_EVAL_SEED = 99991;
 
   const allCards = SkillCards.getAll();
   const allItems = PItems.getAll();
@@ -151,7 +142,6 @@ if (!isMainThread) {
   const evaluate = (loadout, runs, seed = 1) => evalPool.evaluate(loadout, runs, seed);
   const evaluateBatch = (tasks) => evalPool.evaluateBatch(tasks);
 
-  // 固定シード用の乱数生成器（Mulberry32）
   function createSeededRng(seed) {
     let a = seed >>> 0;
     return () => {
@@ -166,17 +156,14 @@ if (!isMainThread) {
   const randPick = (arr, rng = Math.random) => arr[Math.floor(rng() * arr.length)];
   const isSupportCard = (card) => card?.sourceType === "support";
 
-  // デッキ全体（メイン＋サブ）のサポカ枚数をカウント（excludeSlot を除外可能）
   function countSupportCards(cards, excludeSlot = -1) {
     let count = 0;
     for (let i = 0; i < cards.length; i++) {
-      if (i === excludeSlot) continue;
-      if (isSupportCard(cardById.get(cards[i]))) count++;
+      if (i !== excludeSlot && isSupportCard(cardById.get(cards[i]))) count++;
     }
     return count;
   }
 
-  // カード個別の強化可能数（カスタム上限）デフォルト辞書（末尾の"+"なしでも一致）
   const DEFAULT_CUSTOM_MAX_OVERRIDES = {
     シュプレヒコール: 1,
     存在感: 1,
@@ -203,11 +190,9 @@ if (!isMainThread) {
     if (customMaxMap[baseName] !== undefined) return customMaxMap[baseName];
     if (card.rarity === "R") return 3;
     if (card.rarity === "SR") return 2;
-    if (card.rarity === "SSR") return 1;
     return 1;
   }
 
-  // 1枚のカードに対して取り得るカスタム組み合わせ（空を含む）を生成
   function generateCustomCombinations(card, customMaxMap = DEFAULT_CUSTOM_MAX_OVERRIDES, maxCombos = 24) {
     const combos = [{}];
     const avail = (card?.availableCustomizations || []).map(String);
@@ -217,20 +202,12 @@ if (!isMainThread) {
     const dfs = (idx, remaining, current) => {
       if (combos.length >= maxCombos) return;
       if (idx >= avail.length || remaining <= 0) {
-        if (Object.keys(current).length > 0) {
-          combos.push({ ...current });
-        }
+        if (Object.keys(current).length > 0) combos.push({ ...current });
         return;
       }
-
       const cid = avail[idx];
-      const maxPerType = customById.get(cid)?.max ?? 1;
-      const limit = Math.min(remaining, maxPerType);
-
-      // 付けない分岐
+      const limit = Math.min(remaining, customById.get(cid)?.max ?? 1);
       dfs(idx + 1, remaining, current);
-
-      // 1〜limit回付ける分岐
       for (let cnt = 1; cnt <= limit; cnt++) {
         current[cid] = cnt;
         dfs(idx + 1, remaining - cnt, current);
@@ -245,14 +222,12 @@ if (!isMainThread) {
   function isSameCustomObj(a = {}, b = {}) {
     const keysA = Object.keys(a).filter((k) => a[k] > 0);
     const keysB = Object.keys(b).filter((k) => b[k] > 0);
-    if (keysA.length !== keysB.length) return false;
-    return keysA.every((k) => a[k] === b[k]);
+    return keysA.length === keysB.length && keysA.every((k) => a[k] === b[k]);
   }
 
   function loadOwnedSet(onlyOwned) {
     if (!onlyOwned || !existsSync("my-optimizer/owned.json")) return null;
-    const raw = JSON.parse(readFileSync("my-optimizer/owned.json", "utf8"));
-    return new Set(raw.map((v) => String(v)));
+    return new Set(JSON.parse(readFileSync("my-optimizer/owned.json", "utf8")).map(String));
   }
 
   function loadTemplates() {
@@ -260,7 +235,6 @@ if (!isMainThread) {
     return JSON.parse(readFileSync("my-optimizer/templates.json", "utf8"));
   }
 
-  // "エキサイト+(絶好調+x2,好調追加)" のような表記をカードIDとカスタムに変換
   function parseCardSpec(spec, plan) {
     const match = String(spec).trim().match(/^(.+?)(?:\((.+)\))?$/);
     const cardName = match ? match[1].trim() : String(spec).trim();
@@ -277,25 +251,20 @@ if (!isMainThread) {
 
     const customs = {};
     if (customStr) {
-      const parts = customStr.split(",").map((s) => s.trim()).filter(Boolean);
       const availIds = (card.availableCustomizations || []).map(String);
-      for (const part of parts) {
+      for (const part of customStr.split(",").map((s) => s.trim()).filter(Boolean)) {
         const m = part.match(/^(.+?)(?:x(\d+))$/);
         const cName = m ? m[1].trim() : part;
         const count = m ? Number(m[2]) : 1;
         const cid = availIds.find((id) => customById.get(id)?.name === cName);
-        if (cid) {
-          customs[cid] = (customs[cid] || 0) + count;
-        } else {
-          console.warn(`  [警告] "${cardName}" にカスタム "${cName}" が見つかりません`);
-        }
+        if (cid) customs[cid] = (customs[cid] || 0) + count;
+        else console.warn(`  [警告] "${cardName}" にカスタム "${cName}" が見つかりません`);
       }
     }
 
     return { cardId: card.id, customs };
   }
 
-  // templates.json の1定義から初期stateを作成（Pアイテムはランダム初期化後、自動最適化）
   function buildStateFromTemplate(tpl, plan, cardPool, itemPool, rng, maxSupportCards = 1) {
     const items = [];
     let itemGuard = 0;
@@ -359,8 +328,6 @@ if (!isMainThread) {
     return { items, cards, customs };
   }
 
-  // 候補リストを fastRuns で並列評価し、上位 confirmTopK 件を confirmRuns で再確認
-  // さらに currentState がある場合は独立シードで現ベストと1対1のダブルチェックを行い、合算平均で上回った場合のみ採用する
   async function pickBestCandidate(
     baseLoadout,
     candidates,
@@ -392,17 +359,12 @@ if (!isMainThread) {
     const passed = [];
     for (let i = 0; i < candidates.length; i++) {
       const fastScore = fastResults[i].avg;
-      if (fastScore > fastThreshold) {
-        passed.push({ candidate: candidates[i], fastScore });
-      }
+      if (fastScore > fastThreshold) passed.push({ candidate: candidates[i], fastScore });
     }
     if (passed.length === 0) return null;
 
     passed.sort((a, b) => b.fastScore - a.fastScore);
-
-    if (!useConfirm) {
-      return { candidate: passed[0].candidate, score: passed[0].fastScore };
-    }
+    if (!useConfirm) return { candidate: passed[0].candidate, score: passed[0].fastScore };
 
     const topK = passed.slice(0, Math.max(1, confirmTopK));
     const confirmResults = await evaluateBatch(
@@ -412,16 +374,13 @@ if (!isMainThread) {
     let best = null;
     let bestScore = currentScore;
     for (let i = 0; i < topK.length; i++) {
-      const verifiedScore = confirmResults[i].avg;
-      if (verifiedScore > bestScore) {
-        bestScore = verifiedScore;
+      if (confirmResults[i].avg > bestScore) {
+        bestScore = confirmResults[i].avg;
         best = topK[i].candidate;
       }
     }
-
     if (!best) return null;
 
-    // 独立シードで現ベストと1対1のダブルチェック（2回分の合算平均で上回った場合のみ採用）
     if (currentState) {
       const verifySeed = seed + DOUBLE_CHECK_SEED_OFFSET;
       const [curVerify, candVerify] = await evaluateBatch([
@@ -431,20 +390,14 @@ if (!isMainThread) {
 
       const currentCombinedAvg = (currentScore + curVerify.avg) / 2;
       const candCombinedAvg = (bestScore + candVerify.avg) / 2;
-      if (candCombinedAvg <= currentCombinedAvg) {
-        return null;
-      }
+      if (candCombinedAvg <= currentCombinedAvg) return null;
 
-      return {
-        candidate: best,
-        score: Math.round(candCombinedAvg),
-      };
+      return { candidate: best, score: Math.round(candCombinedAvg) };
     }
 
     return { candidate: best, score: bestScore };
   }
 
-  // テンプレのカードは固定したまま、そのステージに最適なPアイテムだけを探索
   async function optimizeItemsOnly(
     baseLoadout,
     state,
@@ -457,10 +410,9 @@ if (!isMainThread) {
     fastMargin = DEFAULT_FAST_MARGIN
   ) {
     let current = structuredClone(state);
-    const useConfirm = confirmRuns > fastRuns;
-    const baseEvalRuns = useConfirm ? confirmRuns : fastRuns;
+    const baseEvalRuns = confirmRuns > fastRuns ? confirmRuns : fastRuns;
     let stepSeed = 6001;
-    let currentScore = (await evaluate(toLoadout(baseLoadout, current), baseEvalRuns, stepSeed)).avg;
+    let currentScore = 0;
 
     for (let slot = itemStart; slot < Math.min(4, current.items.length); slot++) {
       stepSeed++;
@@ -495,7 +447,6 @@ if (!isMainThread) {
     return current;
   }
 
-  // カスタム最適化後に、メイン・サブのサポカ枠を「カスタム込み」で再最適化する（合計 maxSupportCards 枚まで）
   async function optimizeSupportCardsWithCustoms(
     baseLoadout,
     state,
@@ -512,52 +463,37 @@ if (!isMainThread) {
     if (supportPool.length === 0) return state;
 
     let current = structuredClone(state);
-    const useConfirm = confirmRuns > fastRuns;
-    const baseEvalRuns = useConfirm ? confirmRuns : fastRuns;
+    const baseEvalRuns = confirmRuns > fastRuns ? confirmRuns : fastRuns;
     let stepSeed = 4001;
-    let currentScore = (await evaluate(toLoadout(baseLoadout, current), baseEvalRuns, stepSeed)).avg;
+    let currentScore = 0;
 
     const groups = [
-      { name: "メイン", slots: [1, 2, 3, 4, 5] },
-      { name: "サブ", slots: [7, 8, 9, 10, 11] },
+      [1, 2, 3, 4, 5],
+      [7, 8, 9, 10, 11],
     ];
 
-    for (const group of groups) {
+    for (const slots of groups) {
       stepSeed++;
       currentScore = (await evaluate(toLoadout(baseLoadout, current), baseEvalRuns, stepSeed)).avg;
 
-      const existingSupportSlot = group.slots.find((s) => isSupportCard(cardById.get(current.cards[s])));
+      const existingSupportSlot = slots.find((s) => isSupportCard(cardById.get(current.cards[s])));
       let targetSlots;
       if (existingSupportSlot !== undefined) {
-        // すでにこのグループにサポカがある場合は、その枠の差し替えのみ探索（合計枚数は増えない）
         targetSlots = [existingSupportSlot];
       } else {
-        // このグループにサポカがない場合、デッキ全体で上限に達していれば新規追加しない
-        if (countSupportCards(current.cards) >= maxSupportCards) {
-          continue;
-        }
-        const uncustomizedSlots = group.slots.filter(
+        if (countSupportCards(current.cards) >= maxSupportCards) continue;
+        const uncustomizedSlots = slots.filter(
           (s) => Object.values(current.customs[s] || {}).reduce((a, b) => a + b, 0) === 0
         );
-        targetSlots = uncustomizedSlots.length > 0 ? uncustomizedSlots : group.slots;
+        targetSlots = uncustomizedSlots.length > 0 ? uncustomizedSlots : slots;
       }
 
       const candidates = [];
       for (const slot of targetSlots) {
         for (const cand of supportPool) {
-          if (cand.unique && current.cards.some((id, idx) => idx !== slot && id === cand.id)) {
-            continue;
-          }
-
-          const customCombos = generateCustomCombinations(cand, customMaxMap);
-          for (const customObj of customCombos) {
-            if (
-              cand.id === current.cards[slot] &&
-              isSameCustomObj(customObj, current.customs[slot])
-            ) {
-              continue;
-            }
-
+          if (cand.unique && current.cards.some((id, idx) => idx !== slot && id === cand.id)) continue;
+          for (const customObj of generateCustomCombinations(cand, customMaxMap)) {
+            if (cand.id === current.cards[slot] && isSameCustomObj(customObj, current.customs[slot])) continue;
             const next = structuredClone(current);
             next.cards[slot] = cand.id;
             next.customs[slot] = { ...customObj };
@@ -566,15 +502,13 @@ if (!isMainThread) {
         }
       }
 
-      const supportFastRuns = Math.max(fastRuns, 60);
-      const supportTopK = Math.max(confirmTopK, 5);
       const best = await pickBestCandidate(
         baseLoadout,
         candidates,
         currentScore,
-        supportFastRuns,
+        Math.max(fastRuns, 60),
         confirmRuns,
-        supportTopK,
+        Math.max(confirmTopK, 5),
         stepSeed,
         fastMargin,
         current
@@ -591,7 +525,6 @@ if (!isMainThread) {
     return current;
   }
 
-  // ステージの流行順（criteria / turnCounts の降順）を取得
   function getStageAffinity(stage) {
     const c = stage?.criteria || stage?.turnCounts;
     if (!c) return ["vo", "da", "vi"];
@@ -604,17 +537,12 @@ if (!isMainThread) {
       .map((x) => x.key);
   }
 
-  // キャラまたはステージの流行に合わせて [Vo, Da, Vi, 体力] を組み立てる
   function buildParamsForIdol(idolName, baseParams, paramMode, stage) {
     if (paramMode === "fixed") return [...baseParams];
     let order = ["vo", "da", "vi"];
-    if (paramMode === "stage") {
-      order = getStageAffinity(stage);
-    } else if (paramMode === "idol") {
-      const key = (idolName || "").replace(/\s+/g, "");
-      order = IDOL_AFFINITY[key] || ["vo", "da", "vi"];
-    }
-    const mapped = { vo: baseParams[0], da: baseParams[1], vi: baseParams[2] };
+    if (paramMode === "stage") order = getStageAffinity(stage);
+    else if (paramMode === "idol") order = IDOL_AFFINITY[(idolName || "").replace(/\s+/g, "")] || ["vo", "da", "vi"];
+    const mapped = {};
     mapped[order[0]] = baseParams[0];
     mapped[order[1]] = baseParams[1];
     mapped[order[2]] = baseParams[2];
@@ -629,26 +557,20 @@ if (!isMainThread) {
 
   function getOwnAssets(pIdol) {
     let ownCards = allCards.filter((c) => c.pIdolId === pIdol.id && c.upgraded);
-    if (ownCards.length === 0) {
-      ownCards = allCards.filter((c) => c.pIdolId === pIdol.id);
-    }
-    const ownCard = ownCards[0] || null;
+    if (ownCards.length === 0) ownCards = allCards.filter((c) => c.pIdolId === pIdol.id);
     const ownItem =
       allItems.find((p) => p.pIdolId === pIdol.id && !p.upgraded) ||
       allItems.find((p) => p.pIdolId === pIdol.id);
-    return { ownCard, ownCards, ownItem };
+    return { ownCard: ownCards[0] || null, ownCards, ownItem };
   }
 
   function getSubOwnCards(mainPIdol, ownedSet) {
     const name = idolById.get(mainPIdol.idolId)?.name || "";
     const subPIdols = PIdols.getAll().filter((p) => {
-      if (p.idolId !== mainPIdol.idolId) return false;
-      if (p.plan !== mainPIdol.plan) return false;
-      if (!p.title) return false;
+      if (p.idolId !== mainPIdol.idolId || p.plan !== mainPIdol.plan || !p.title) return false;
       if (p.id === mainPIdol.id) return true;
       if (p.rarity === "SSR" && ownedSet) {
-        const fullLabel = `${name}【${p.title}】`;
-        return ownedSet.has(String(p.id)) || ownedSet.has(fullLabel);
+        return ownedSet.has(String(p.id)) || ownedSet.has(`${name}【${p.title}】`);
       }
       return p.rarity === "SSR" || p.rarity === "SR" || p.rarity === "R";
     });
@@ -656,13 +578,9 @@ if (!isMainThread) {
     const subCards = [];
     for (const sp of subPIdols) {
       let cards = allCards.filter((c) => c.pIdolId === sp.id && c.upgraded);
-      if (cards.length === 0) {
-        cards = allCards.filter((c) => c.pIdolId === sp.id);
-      }
+      if (cards.length === 0) cards = allCards.filter((c) => c.pIdolId === sp.id);
       for (const c of cards) {
-        if (!subCards.some((x) => x.id === c.id)) {
-          subCards.push(c);
-        }
+        if (!subCards.some((x) => x.id === c.id)) subCards.push(c);
       }
     }
     return subCards;
@@ -693,10 +611,8 @@ if (!isMainThread) {
 
   function hasSupportCardInGroup(cards, slot) {
     const start = slot < 6 ? 0 : 6;
-    const end = start + 6;
-    for (let i = start; i < end; i++) {
-      if (i === slot) continue;
-      if (isSupportCard(cardById.get(cards[i]))) return true;
+    for (let i = start; i < start + 6; i++) {
+      if (i !== slot && isSupportCard(cardById.get(cards[i]))) return true;
     }
     return false;
   }
@@ -709,44 +625,29 @@ if (!isMainThread) {
       if (!items.includes(pick.id)) items.push(pick.id);
     }
 
-    const cards = ownCard ? [ownCard.id] : [];
+    const cards = [];
     let totalSupport = 0;
-    let mainHasSupport = false;
-    let mainGuard = 0;
-    while (cards.length < 6 && cardPool.length > 0 && mainGuard++ < 500) {
-      const pick = randPick(cardPool, rng);
-      if (pick.unique && cards.includes(pick.id)) continue;
-      if (isSupportCard(pick) && (mainHasSupport || totalSupport >= maxSupportCards)) continue;
-      if (isSupportCard(pick)) {
-        mainHasSupport = true;
-        totalSupport++;
+    const fillGroup = (firstCard, targetLen) => {
+      if (firstCard) cards.push(firstCard.id);
+      let hasSupport = false;
+      let guard = 0;
+      while (cards.length < targetLen && cardPool.length > 0 && guard++ < 500) {
+        const pick = randPick(cardPool, rng);
+        if (pick.unique && cards.includes(pick.id)) continue;
+        if (isSupportCard(pick) && (hasSupport || totalSupport >= maxSupportCards)) continue;
+        if (isSupportCard(pick)) {
+          hasSupport = true;
+          totalSupport++;
+        }
+        cards.push(pick.id);
       }
-      cards.push(pick.id);
-    }
-    while (cards.length < 6 && cardPool.length > 0) {
-      cards.push(cardPool[0].id);
-    }
+      while (cards.length < targetLen && cardPool.length > 0) cards.push(cardPool[0].id);
+    };
 
-    const subFirst = subOwnCard || ownCard;
-    if (subFirst) cards.push(subFirst.id);
-    let subHasSupport = false;
-    let subGuard = 0;
-    while (cards.length < 12 && cardPool.length > 0 && subGuard++ < 500) {
-      const pick = randPick(cardPool, rng);
-      if (pick.unique && cards.includes(pick.id)) continue;
-      if (isSupportCard(pick) && (subHasSupport || totalSupport >= maxSupportCards)) continue;
-      if (isSupportCard(pick)) {
-        subHasSupport = true;
-        totalSupport++;
-      }
-      cards.push(pick.id);
-    }
-    while (cards.length < 12 && cardPool.length > 0) {
-      cards.push(cardPool[0].id);
-    }
+    fillGroup(ownCard, 6);
+    fillGroup(subOwnCard || ownCard, 12);
 
-    const customs = Array.from({ length: 12 }, () => ({}));
-    return { items, cards, customs };
+    return { items, cards, customs: Array.from({ length: 12 }, () => ({})) };
   }
 
   function toLoadout(baseLoadout, state) {
@@ -774,10 +675,9 @@ if (!isMainThread) {
     maxSupportCards = 1
   ) {
     let current = structuredClone(state);
-    const useConfirm = confirmRuns > fastRuns;
-    const baseEvalRuns = useConfirm ? confirmRuns : fastRuns;
+    const baseEvalRuns = confirmRuns > fastRuns ? confirmRuns : fastRuns;
     let stepSeed = 101;
-    let currentScore = (await evaluate(toLoadout(baseLoadout, current), baseEvalRuns, stepSeed)).avg;
+    let currentScore = 0;
 
     for (let pass = 1; pass <= passes; pass++) {
       let improved = false;
@@ -906,51 +806,41 @@ if (!isMainThread) {
     if (maxNormalCards <= 0) return state;
 
     let current = structuredClone(state);
-    const useConfirm = confirmRuns > fastRuns;
-    const baseEvalRuns = useConfirm ? confirmRuns : fastRuns;
+    const baseEvalRuns = confirmRuns > fastRuns ? confirmRuns : fastRuns;
     let stepSeed = 2001;
-    let currentScore = (await evaluate(toLoadout(baseLoadout, current), baseEvalRuns, stepSeed)).avg;
+    let currentScore = 0;
 
     const groups = [
-      { name: "メイン", slots: [0, 1, 2, 3, 4, 5] },
-      { name: "サブ", slots: [6, 7, 8, 9, 10, 11] },
+      [0, 1, 2, 3, 4, 5],
+      [6, 7, 8, 9, 10, 11],
     ];
 
-    for (const group of groups) {
+    for (const slots of groups) {
       for (let step = 0; step < 12; step++) {
         stepSeed++;
         currentScore = (await evaluate(toLoadout(baseLoadout, current), baseEvalRuns, stepSeed)).avg;
 
         let customizedNormalCount = 0;
-        for (const slot of group.slots) {
+        for (const slot of slots) {
           const card = cardById.get(current.cards[slot]);
           const cnt = Object.values(current.customs[slot]).reduce((a, b) => a + b, 0);
           if (cnt > 0 && !isSupportCard(card)) customizedNormalCount++;
         }
 
         const candidates = [];
-        for (const slot of group.slots) {
+        for (const slot of slots) {
           const card = cardById.get(current.cards[slot]);
           const avail = card?.availableCustomizations || [];
           if (avail.length === 0) continue;
 
           const existingCount = Object.values(current.customs[slot]).reduce((a, b) => a + b, 0);
-          const cardMax = getMaxCustomForCard(card, customMaxMap);
-          const remaining = cardMax - existingCount;
+          const remaining = getMaxCustomForCard(card, customMaxMap) - existingCount;
           if (remaining <= 0) continue;
-
-          if (!isSupportCard(card) && existingCount === 0 && customizedNormalCount >= maxNormalCards) {
-            continue;
-          }
+          if (!isSupportCard(card) && existingCount === 0 && customizedNormalCount >= maxNormalCards) continue;
 
           for (const cid of avail) {
-            const cObj = customById.get(String(cid));
-            const maxPerType = cObj?.max ?? 1;
             const curCount = current.customs[slot][cid] || 0;
-            const typeRemaining = maxPerType - curCount;
-            const addLimit = Math.min(remaining, typeRemaining);
-            if (addLimit <= 0) continue;
-
+            const addLimit = Math.min(remaining, (customById.get(String(cid))?.max ?? 1) - curCount);
             for (let add = 1; add <= addLimit; add++) {
               const next = structuredClone(current);
               next.customs[slot][cid] = curCount + add;
@@ -1004,43 +894,31 @@ if (!isMainThread) {
     if (card.pIdolId === mainPIdol.id) return `メインと同じ(${card.name})`;
     const sp = PIdols.getById(card.pIdolId);
     if (!sp) return "不明";
-    const name = idolById.get(sp.idolId)?.name || "";
-    return `${name}【${sp.title}】`;
+    return `${idolById.get(sp.idolId)?.name || ""}【${sp.title}】`;
   }
 
-  // 予選（templates.json があるプランはテンプレ＋最適Pアイテム、未登録プランは5パターン自動生成）
   async function selectTopSSR(stage, baseLoadout, topN, includeR, ownedSet, baseParams, paramMode, maxSupportCards = 1) {
     const stagePlan = stage?.plan && stage.plan !== "free" ? stage.plan : null;
 
     const candidates = PIdols.getAll().filter((p) => {
       const name = idolById.get(p.idolId)?.name || "";
       const isPlayableSSR =
-        p.rarity === "SSR" &&
-        p.title &&
-        !name.includes("亜紗里") &&
-        (!stagePlan || p.plan === stagePlan);
-
+        p.rarity === "SSR" && p.title && !name.includes("亜紗里") && (!stagePlan || p.plan === stagePlan);
       if (!isPlayableSSR) return false;
-      if (ownedSet) {
-        const fullLabel = `${name}【${p.title}】`;
-        return ownedSet.has(String(p.id)) || ownedSet.has(fullLabel);
-      }
-      return true;
+      if (!ownedSet) return true;
+      return ownedSet.has(String(p.id)) || ownedSet.has(`${name}【${p.title}】`);
     });
 
-    const modeLabel = ownedSet ? "所持SSRのみ" : "全SSR";
-    console.log(`\n=== 予選開始 [${modeLabel}]: 対象 ${candidates.length}人から上位${topN}人を自動選出 ===`);
-
+    console.log(`\n=== 予選開始 [${ownedSet ? "所持SSRのみ" : "全SSR"}]: 対象 ${candidates.length}人から上位${topN}人を自動選出 ===`);
     if (candidates.length === 0) {
       console.log("  対象キャラが0人です。owned.json やステージ設定を確認してください。");
       return [];
     }
 
     const userTemplates = loadTemplates();
-    const plans = [...new Set(candidates.map((p) => p.plan))];
     const planTemplates = new Map();
 
-    for (const plan of plans) {
+    for (const plan of [...new Set(candidates.map((p) => p.plan))]) {
       const { cardPool, itemPool } = buildPlanPools(plan, includeR);
       const definedList = userTemplates[plan];
 
@@ -1094,14 +972,12 @@ if (!isMainThread) {
 
       const evalEntries = [];
       for (const ownCard of ownCardCandidates) {
-        const subTargets = subCards.length > 0 ? subCards : [ownCard];
-        for (const subCard of subTargets) {
+        for (const subCard of subCards.length > 0 ? subCards : [ownCard]) {
           for (const { name: tplName, state: template } of templates) {
             const state = structuredClone(template);
             if (ownItem) state.items[0] = ownItem.id;
             if (ownCard) state.cards[0] = ownCard.id;
             if (subCard) state.cards[6] = subCard.id;
-
             const label = ownCards.length > 1 && ownCard ? `${tplName} / ${ownCard.name}` : tplName;
             evalEntries.push({ state, tplName: label, loadout: toLoadout(idolLoadout, state), runs: 100, seed: 1 });
           }
@@ -1109,20 +985,17 @@ if (!isMainThread) {
       }
 
       const results = await evaluateBatch(evalEntries);
-      let bestScore = -Infinity;
-      let bestState = null;
-      let bestTplName = "";
-
-      for (let i = 0; i < results.length; i++) {
-        const score = results[i].avg;
-        if (score > bestScore) {
-          bestScore = score;
-          bestState = evalEntries[i].state;
-          bestTplName = evalEntries[i].tplName;
-        }
+      let bestIdx = 0;
+      for (let i = 1; i < results.length; i++) {
+        if (results[i].avg > results[bestIdx].avg) bestIdx = i;
       }
 
-      prelim.push({ pIdol, score: bestScore, initState: bestState, tplName: bestTplName });
+      prelim.push({
+        pIdol,
+        score: results[bestIdx].avg,
+        initState: evalEntries[bestIdx].state,
+        tplName: evalEntries[bestIdx].tplName,
+      });
     }
 
     prelim.sort((a, b) => b.score - a.score);
@@ -1137,7 +1010,95 @@ if (!isMainThread) {
     return winners;
   }
 
-  // 1ステージ分の探索を実行
+  // デッキ→カスタム→サポカ→最終Pアイテム→最終評価→表示用レコード生成の共通パイプライン
+  async function runPipeline({
+    idolLoadout,
+    startState,
+    pIdol,
+    displayLabel,
+    hasOwnCard,
+    hasOwnItem,
+    cardPool,
+    itemPool,
+    subCardPool,
+    opts,
+  }) {
+    const deckOpt = await optimizeDeck(
+      idolLoadout,
+      startState,
+      hasOwnCard,
+      hasOwnItem,
+      cardPool,
+      itemPool,
+      subCardPool,
+      opts.passes,
+      opts.fastRuns,
+      false,
+      opts.confirmRuns,
+      opts.confirmTopK,
+      opts.fastMargin,
+      opts.maxSupportCards
+    );
+    const customOpt = await optimizeCustomizations(
+      idolLoadout,
+      deckOpt,
+      opts.maxCustomCards,
+      opts.fastRuns,
+      opts.customMaxMap,
+      opts.confirmRuns,
+      opts.confirmTopK,
+      opts.fastMargin
+    );
+    const supportOpt = await optimizeSupportCardsWithCustoms(
+      idolLoadout,
+      customOpt,
+      cardPool,
+      opts.fastRuns,
+      opts.customMaxMap,
+      opts.confirmRuns,
+      opts.confirmTopK,
+      opts.fastMargin,
+      opts.maxSupportCards
+    );
+    const fullOpt = await optimizeItemsOnly(
+      idolLoadout,
+      supportOpt,
+      itemPool,
+      Math.max(opts.fastRuns, 150),
+      Math.max(opts.confirmRuns, 500),
+      hasOwnItem ? 1 : 0,
+      false,
+      Math.max(opts.confirmTopK, 5),
+      opts.fastMargin
+    );
+
+    const finalLoadout = toLoadout(idolLoadout, fullOpt);
+    const finalStats = await evaluate(finalLoadout, opts.finalRuns, FINAL_EVAL_SEED);
+    const [vo, da, vi] = idolLoadout.params;
+
+    return {
+      state: fullOpt,
+      record: {
+        キャラ: displayLabel,
+        サブ衣装: getSubIdolLabel(fullOpt.cards[6], pIdol),
+        ステ: `${vo}/${da}/${vi}`,
+        平均スコア: finalStats.avg,
+        下振れ20: finalStats.p20,
+        上振れ90: finalStats.p90,
+        最適Pアイテム: fullOpt.items.map((id) => itemById.get(id)?.name).join(", "),
+        メイン: fullOpt.cards
+          .slice(0, 6)
+          .map((id, i) => formatCardWithCustom(id, fullOpt.customs[i]))
+          .join(", "),
+        サブ: fullOpt.cards
+          .slice(6, 12)
+          .map((id, i) => formatCardWithCustom(id, fullOpt.customs[i + 6]))
+          .join(", "),
+        URL: `https://gktools.ris.moe/ja/simulator/?${loadoutToSearchParams(finalLoadout).toString()}`,
+      },
+    };
+  }
+
   async function runForStage(stageId, stageLabel, cfg) {
     const stage = Stages.getById(stageId);
     if (!stage) {
@@ -1151,41 +1112,37 @@ if (!isMainThread) {
     console.log(`  ${stageLabel} (ID: ${stageId} / プラン: ${stage.plan || "free"} / ステ割当: ${paramMode})`);
     console.log("########################################################");
 
-    const baseQuery = `stage=${stageId}&support_bonus=${cfg.supportBonus}&params=${cfg.params.join("-")}`;
-    const baseLoadout = loadoutFromQuery(baseQuery);
+    const baseLoadout = loadoutFromQuery(
+      `stage=${stageId}&support_bonus=${cfg.supportBonus}&params=${cfg.params.join("-")}`
+    );
     const summary = [];
 
-    const passes = cfg.search?.passes ?? 2;
-    const fastRuns = cfg.search?.fastRuns ?? 20;
-    const confirmRuns = cfg.search?.confirmRuns ?? 150;
-    const confirmTopK = cfg.search?.confirmTopK ?? 3;
-    const fastMargin = cfg.search?.fastMargin ?? DEFAULT_FAST_MARGIN;
-    const finalRuns = cfg.search?.finalRuns ?? 500;
-    const includeR = cfg.search?.includeR ?? false;
-    const maxCustomCards = cfg.search?.maxCustomPerCard ?? 2;
-    const maxSupportCards = cfg.search?.maxSupportCards ?? 1;
-    const customMaxMap = loadCustomMaxMap(cfg.customMaxOverrides || {});
+    const opts = {
+      passes: cfg.search?.passes ?? 2,
+      fastRuns: cfg.search?.fastRuns ?? 20,
+      confirmRuns: cfg.search?.confirmRuns ?? 150,
+      confirmTopK: cfg.search?.confirmTopK ?? 3,
+      fastMargin: cfg.search?.fastMargin ?? DEFAULT_FAST_MARGIN,
+      finalRuns: cfg.search?.finalRuns ?? 500,
+      includeR: cfg.search?.includeR ?? false,
+      maxCustomCards: cfg.search?.maxCustomPerCard ?? 2,
+      maxSupportCards: cfg.search?.maxSupportCards ?? 1,
+      customMaxMap: loadCustomMaxMap(cfg.customMaxOverrides || {}),
+    };
 
-    let targetEntries = [];
-    if (cfg.pIdolIds === "auto") {
-      const topN = cfg.onlyOwned
-        ? (cfg.autoTopNOwned ?? 5)
-        : (cfg.autoTopNAll ?? 8);
-      targetEntries = await selectTopSSR(
-        stage,
-        baseLoadout,
-        topN,
-        includeR,
-        ownedSet,
-        cfg.params,
-        paramMode,
-        maxSupportCards
-      );
-    } else {
-      targetEntries = cfg.pIdolIds
-        .map((id) => ({ pIdol: PIdols.getById(id), initState: null }))
-        .filter((e) => e.pIdol);
-    }
+    const targetEntries =
+      cfg.pIdolIds === "auto"
+        ? await selectTopSSR(
+            stage,
+            baseLoadout,
+            cfg.onlyOwned ? (cfg.autoTopNOwned ?? 5) : (cfg.autoTopNAll ?? 8),
+            opts.includeR,
+            ownedSet,
+            cfg.params,
+            paramMode,
+            opts.maxSupportCards
+          )
+        : cfg.pIdolIds.map((id) => ({ pIdol: PIdols.getById(id), initState: null })).filter((e) => e.pIdol);
 
     for (const { pIdol, initState: presetState } of targetEntries) {
       const idolName = idolById.get(pIdol.idolId)?.name || `Idol#${pIdol.idolId}`;
@@ -1195,8 +1152,10 @@ if (!isMainThread) {
 
       const { ownCard, ownCards, ownItem } = getOwnAssets(pIdol);
       const subCardPool = getSubOwnCards(pIdol, ownedSet);
-      const { cardPool, itemPool } = buildPlanPools(pIdol.plan, includeR);
-      console.log(`\n▶ 本選ガチ探索: ${label} [Vo:${vo} / Da:${da} / Vi:${vi}] (サブ候補: ${subCardPool.length}種 / サポカ上限: ${maxSupportCards}枚)`);
+      const { cardPool, itemPool } = buildPlanPools(pIdol.plan, opts.includeR);
+      console.log(
+        `\n▶ 本選ガチ探索: ${label} [Vo:${vo} / Da:${da} / Vi:${vi}] (サブ候補: ${subCardPool.length}種 / サポカ上限: ${opts.maxSupportCards}枚)`
+      );
 
       let startState = presetState;
       if (!startState) {
@@ -1207,13 +1166,12 @@ if (!isMainThread) {
           cardPool,
           itemPool,
           createSeededRng(pIdol.id),
-          maxSupportCards
+          opts.maxSupportCards
         );
         if (ownCards.length >= 2) {
           const initEntries = [];
-          const subTargets = subCardPool.length > 0 ? subCardPool : ownCards;
           for (const oc of ownCards) {
-            for (const sc of subTargets) {
+            for (const sc of subCardPool.length > 0 ? subCardPool : ownCards) {
               const cand = structuredClone(baseInit);
               cand.cards[0] = oc.id;
               cand.cards[6] = sc.id;
@@ -1221,182 +1179,66 @@ if (!isMainThread) {
             }
           }
           const initResults = await evaluateBatch(initEntries);
-          let bestInitScore = -Infinity;
-          for (let i = 0; i < initResults.length; i++) {
-            if (initResults[i].avg > bestInitScore) {
-              bestInitScore = initResults[i].avg;
-              startState = initEntries[i].state;
-            }
+          let bestIdx = 0;
+          for (let i = 1; i < initResults.length; i++) {
+            if (initResults[i].avg > initResults[bestIdx].avg) bestIdx = i;
           }
+          startState = initEntries[bestIdx].state;
         } else {
           startState = baseInit;
         }
       }
 
-      const deckOptimized = await optimizeDeck(
+      const mainRes = await runPipeline({
         idolLoadout,
         startState,
-        !!ownCard,
-        !!ownItem,
+        pIdol,
+        displayLabel: label,
+        hasOwnCard: !!ownCard,
+        hasOwnItem: !!ownItem,
         cardPool,
         itemPool,
         subCardPool,
-        passes,
-        fastRuns,
-        false,
-        confirmRuns,
-        confirmTopK,
-        fastMargin,
-        maxSupportCards
-      );
-      const customOptimized = await optimizeCustomizations(
-        idolLoadout,
-        deckOptimized,
-        maxCustomCards,
-        fastRuns,
-        customMaxMap,
-        confirmRuns,
-        confirmTopK,
-        fastMargin
-      );
-      const supportOptimized = await optimizeSupportCardsWithCustoms(
-        idolLoadout,
-        customOptimized,
-        cardPool,
-        fastRuns,
-        customMaxMap,
-        confirmRuns,
-        confirmTopK,
-        fastMargin,
-        maxSupportCards
-      );
-      const fullOptimized = await optimizeItemsOnly(
-        idolLoadout,
-        supportOptimized,
-        itemPool,
-        Math.max(fastRuns, 150),
-        Math.max(confirmRuns, 500),
-        ownItem ? 1 : 0,
-        false,
-        Math.max(confirmTopK, 5),
-        fastMargin
-      );
-
-      const finalStats = await evaluate(toLoadout(idolLoadout, fullOptimized), finalRuns, FINAL_EVAL_SEED);
-      const subIdolLabel = getSubIdolLabel(fullOptimized.cards[6], pIdol);
-
-      summary.push({
-        キャラ: label,
-        サブ衣装: subIdolLabel,
-        ステ: `${vo}/${da}/${vi}`,
-        平均スコア: finalStats.avg,
-        下振れ20: finalStats.p20,
-        上振れ90: finalStats.p90,
-        最適Pアイテム: fullOptimized.items.map((id) => itemById.get(id)?.name).join(", "),
-        メイン: fullOptimized.cards
-          .slice(0, 6)
-          .map((id, i) => formatCardWithCustom(id, fullOptimized.customs[i]))
-          .join(", "),
-        サブ: fullOptimized.cards
-          .slice(6, 12)
-          .map((id, i) => formatCardWithCustom(id, fullOptimized.customs[i + 6]))
-          .join(", "),
+        opts,
       });
+      summary.push(mainRes.record);
 
-      // 固有カードが2種以上あるキャラ（ガラクタロード勢）で、最適編成が両面ペアでない場合は両面版も追加算出
       if (ownCards.length >= 2) {
         const isAlreadyBothOwn =
-          cardById.get(fullOptimized.cards[0])?.pIdolId === pIdol.id &&
-          cardById.get(fullOptimized.cards[6])?.pIdolId === pIdol.id &&
-          fullOptimized.cards[0] !== fullOptimized.cards[6];
+          cardById.get(mainRes.state.cards[0])?.pIdolId === pIdol.id &&
+          cardById.get(mainRes.state.cards[6])?.pIdolId === pIdol.id &&
+          mainRes.state.cards[0] !== mainRes.state.cards[6];
 
         if (!isAlreadyBothOwn) {
           console.log(`  ↳ 両面ガラクタロード版も追加探索: ${label}`);
-          const pairA = structuredClone(startState);
-          pairA.cards[0] = ownCards[0].id;
-          pairA.customs[0] = {};
-          pairA.cards[6] = ownCards[1].id;
-          pairA.customs[6] = {};
-
-          const pairB = structuredClone(startState);
-          pairB.cards[0] = ownCards[1].id;
-          pairB.customs[0] = {};
-          pairB.cards[6] = ownCards[0].id;
-          pairB.customs[6] = {};
-
+          const makePair = (a, b) => {
+            const st = structuredClone(startState);
+            st.cards[0] = a.id;
+            st.customs[0] = {};
+            st.cards[6] = b.id;
+            st.customs[6] = {};
+            return st;
+          };
+          const pairA = makePair(ownCards[0], ownCards[1]);
+          const pairB = makePair(ownCards[1], ownCards[0]);
           const [resA, resB] = await evaluateBatch([
             { loadout: toLoadout(idolLoadout, pairA), runs: 50, seed: 1 },
             { loadout: toLoadout(idolLoadout, pairB), runs: 50, seed: 1 },
           ]);
-          const bothStart = resB.avg > resA.avg ? pairB : pairA;
 
-          const bothDeck = await optimizeDeck(
+          const bothRes = await runPipeline({
             idolLoadout,
-            bothStart,
-            true,
-            !!ownItem,
+            startState: resB.avg > resA.avg ? pairB : pairA,
+            pIdol,
+            displayLabel: `${label} [両面]`,
+            hasOwnCard: true,
+            hasOwnItem: !!ownItem,
             cardPool,
             itemPool,
-            [],
-            passes,
-            fastRuns,
-            false,
-            confirmRuns,
-            confirmTopK,
-            fastMargin,
-            maxSupportCards
-          );
-          const bothCustom = await optimizeCustomizations(
-            idolLoadout,
-            bothDeck,
-            maxCustomCards,
-            fastRuns,
-            customMaxMap,
-            confirmRuns,
-            confirmTopK,
-            fastMargin
-          );
-          const bothSupport = await optimizeSupportCardsWithCustoms(
-            idolLoadout,
-            bothCustom,
-            cardPool,
-            fastRuns,
-            customMaxMap,
-            confirmRuns,
-            confirmTopK,
-            fastMargin,
-            maxSupportCards
-          );
-          const bothFull = await optimizeItemsOnly(
-            idolLoadout,
-            bothSupport,
-            itemPool,
-            Math.max(fastRuns, 150),
-            Math.max(confirmRuns, 500),
-            ownItem ? 1 : 0,
-            false,
-            Math.max(confirmTopK, 5),
-            fastMargin
-          );
-          const bothStats = await evaluate(toLoadout(idolLoadout, bothFull), finalRuns, FINAL_EVAL_SEED);
-
-          summary.push({
-            キャラ: `${label} [両面]`,
-            サブ衣装: getSubIdolLabel(bothFull.cards[6], pIdol),
-            ステ: `${vo}/${da}/${vi}`,
-            平均スコア: bothStats.avg,
-            下振れ20: bothStats.p20,
-            上振れ90: bothStats.p90,
-            最適Pアイテム: bothFull.items.map((id) => itemById.get(id)?.name).join(", "),
-            メイン: bothFull.cards
-              .slice(0, 6)
-              .map((id, i) => formatCardWithCustom(id, bothFull.customs[i]))
-              .join(", "),
-            サブ: bothFull.cards
-              .slice(6, 12)
-              .map((id, i) => formatCardWithCustom(id, bothFull.customs[i + 6]))
-              .join(", "),
+            subCardPool: [],
+            opts,
           });
+          summary.push(bothRes.record);
         }
       }
     }
@@ -1425,6 +1267,7 @@ if (!isMainThread) {
       console.log(`  Pアイテム: ${s.最適Pアイテム}`);
       console.log(`  メイン   : [${s.メイン}]`);
       console.log(`  サブ     : [${s.サブ}]`);
+      console.log(`  URL      : ${s.URL}`);
     });
 
     return { stageLabel, stageId, top: summary[0] || null };
@@ -1436,7 +1279,6 @@ if (!isMainThread) {
 
   if (argMode === "all") cfg.onlyOwned = false;
   else if (argMode === "owned") cfg.onlyOwned = true;
-
   if (argParamMode === "idol" || argParamMode === "stage" || argParamMode === "fixed") {
     cfg.paramMode = argParamMode;
   }
@@ -1445,14 +1287,12 @@ if (!isMainThread) {
   const rawTarget = argStage ?? cfg.targetStage ?? "all";
   const target = rawTarget === "all" ? "all" : Number(rawTarget);
 
-  let runList = [];
-  if (target === "all") {
-    runList = stageIds.map((id, idx) => ({ id, label: `ステージ${idx + 1}` }));
-  } else if (typeof target === "number" && target >= 1 && target <= stageIds.length) {
-    runList = [{ id: stageIds[target - 1], label: `ステージ${target}` }];
-  } else {
-    runList = [{ id: Number(target), label: `ステージ(ID:${target})` }];
-  }
+  const runList =
+    target === "all"
+      ? stageIds.map((id, idx) => ({ id, label: `ステージ${idx + 1}` }))
+      : typeof target === "number" && target >= 1 && target <= stageIds.length
+        ? [{ id: stageIds[target - 1], label: `ステージ${target}` }]
+        : [{ id: Number(target), label: `ステージ(ID:${target})` }];
 
   const workerCount = Math.max(1, Math.min(cfg.search?.workers ?? cpus().length, 8));
   evalPool = new EvalPool(workerCount);
@@ -1465,7 +1305,6 @@ if (!isMainThread) {
       if (res) allStageTops.push(res);
     }
 
-    // 複数ステージ実行時は、最後に全ステージの1位まとめを表示
     if (allStageTops.length > 1) {
       console.log("\n========================================================");
       console.log("  ★ 全ステージ 1位まとめ");
