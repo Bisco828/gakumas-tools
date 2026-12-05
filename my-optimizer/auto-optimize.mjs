@@ -1004,7 +1004,7 @@ if (!isMainThread) {
           const tpl = definedList[i];
           const rng = createSeededRng((i + 1) * 1000 + stage.id);
           const rawState = buildStateFromTemplate(tpl, plan, cardPool, itemPool, rng);
-          const optState = await optimizeItemsOnly(baseLoadout, rawState, itemPool, 15);
+          const optState = await optimizeItemsOnly(baseLoadout, rawState, itemPool, 50);
           templates.push({ name: tpl.name || `テンプレ${i + 1}`, state: optState });
         }
         planTemplates.set(plan, templates);
@@ -1041,7 +1041,7 @@ if (!isMainThread) {
             if (subCard) state.cards[6] = subCard.id;
 
             const label = ownCards.length > 1 && ownCard ? `${tplName} / ${ownCard.name}` : tplName;
-            evalEntries.push({ state, tplName: label, loadout: toLoadout(idolLoadout, state), runs: 50, seed: 1 });
+            evalEntries.push({ state, tplName: label, loadout: toLoadout(idolLoadout, state), runs: 100, seed: 1 });
           }
         }
       }

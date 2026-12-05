@@ -10,9 +10,11 @@
   "autoTopNOwned": 5,
   "search": {
     "passes": 2,
-    "fastRuns": 20,
+    "fastRuns": 50,
+    "confirmRuns": 200,
+    "confirmTopK": 3,
     "finalRuns": 500,
-    "includeR": false,
+    "includeR": true,
     "maxCustomPerCard": 2
   }
 }
