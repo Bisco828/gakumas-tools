@@ -447,6 +447,23 @@ if (!isMainThread) {
     return current;
   }
 
+  function getGroupCost(cards, slot) {
+    const start = slot < 6 ? 0 : 6;
+    let total = 0;
+    for (let i = start; i < start + 6; i++) {
+      const c = cardById.get(cards[i]);
+      if (c && c.sourceType !== "pIdol") total += c.contestPower || 0;
+    }
+    return total;
+  }
+
+  function isCostAllowed(curCards, nextCards, slot, maxCost) {
+    if (!maxCost) return true;
+    const nextCost = getGroupCost(nextCards, slot);
+    if (nextCost <= maxCost) return true;
+    return nextCost < getGroupCost(curCards, slot);
+  }
+
   async function optimizeSupportCardsWithCustoms(
     baseLoadout,
     state,
@@ -497,6 +514,7 @@ if (!isMainThread) {
             const next = structuredClone(current);
             next.cards[slot] = cand.id;
             next.customs[slot] = { ...customObj };
+            if (!isCostAllowed(current.cards, next.cards, slot, typeof cfg !== "undefined" ? cfg.maxCost : 858)) continue;
             candidates.push({ slot, cardId: cand.id, customObj, state: next });
           }
         }
@@ -508,7 +526,7 @@ if (!isMainThread) {
         currentScore,
         Math.max(fastRuns, 60),
         confirmRuns,
-        Math.max(confirmTopK, 5),
+        Math.max(confirmTopK, 3),
         stepSeed,
         fastMargin,
         current
@@ -764,6 +782,7 @@ if (!isMainThread) {
           const next = structuredClone(current);
           next.cards[slot] = cand.id;
           next.customs[slot] = {};
+          if (!isCostAllowed(current.cards, next.cards, slot, typeof cfg !== "undefined" ? cfg.maxCost : 858)) continue;
           candidates.push({ id: cand.id, state: next });
         }
 
@@ -1064,11 +1083,11 @@ if (!isMainThread) {
       idolLoadout,
       supportOpt,
       itemPool,
-      Math.max(opts.fastRuns, 150),
-      Math.max(opts.confirmRuns, 500),
+      Math.max(opts.fastRuns, 60),
+      Math.max(opts.confirmRuns, 200),
       hasOwnItem ? 1 : 0,
       false,
-      Math.max(opts.confirmTopK, 5),
+      Math.max(opts.confirmTopK, 3),
       opts.fastMargin
     );
 
@@ -1129,6 +1148,13 @@ if (!isMainThread) {
       maxSupportCards: cfg.search?.maxSupportCards ?? 1,
       customMaxMap: loadCustomMaxMap(cfg.customMaxOverrides || {}),
     };
+
+    if (stage.plan === "anomaly") {
+      opts.passes = 1;
+      opts.confirmRuns = Math.min(opts.confirmRuns, 80);
+      opts.confirmTopK = Math.min(opts.confirmTopK, 2);
+      console.log(`  [アノマリー軽量化] passes=${opts.passes} / confirmRuns=${opts.confirmRuns} / confirmTopK=${opts.confirmTopK}`);
+    }
 
     const targetEntries =
       cfg.pIdolIds === "auto"

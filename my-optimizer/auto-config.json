@@ -1,12 +1,21 @@
 {
-  "stageIds": [218, 219, 220],
+  "stageIds": [
+    218,
+    219,
+    220
+  ],
   "targetStage": "all",
   "paramMode": "idol",
-  "params": [3200, 2400, 1300, 52],
-  "supportBonus": 0.10,
+  "params": [
+    3200,
+    2400,
+    1300,
+    52
+  ],
+  "supportBonus": 0.1,
   "pIdolIds": "auto",
   "onlyOwned": true,
-  "autoTopNAll": 8,
+  "autoTopNAll": 10,
   "autoTopNOwned": 5,
   "search": {
     "passes": 2,
@@ -16,5 +25,7 @@
     "finalRuns": 500,
     "includeR": true,
     "maxCustomPerCard": 2
-  }
+  },
+  "minCost": 546,
+  "maxCost": 858
 }
