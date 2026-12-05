@@ -374,12 +374,20 @@ if (!isMainThread) {
   ) {
     if (!candidates || candidates.length === 0) return null;
 
-    const fastResults = await evaluateBatch(
-      candidates.map((c) => ({ loadout: toLoadout(baseLoadout, c.state), runs: fastRuns, seed }))
-    );
-
     const useConfirm = confirmRuns > fastRuns;
-    const fastThreshold = useConfirm ? currentScore * fastMargin : currentScore;
+    const fastTasks = candidates.map((c) => ({
+      loadout: toLoadout(baseLoadout, c.state),
+      runs: fastRuns,
+      seed,
+    }));
+    const evalCurrentFast = useConfirm && Boolean(currentState);
+    if (evalCurrentFast) {
+      fastTasks.push({ loadout: toLoadout(baseLoadout, currentState), runs: fastRuns, seed });
+    }
+
+    const fastResults = await evaluateBatch(fastTasks);
+    const fastBaseScore = evalCurrentFast ? fastResults[candidates.length].avg : currentScore;
+    const fastThreshold = useConfirm ? fastBaseScore * fastMargin : currentScore;
 
     const passed = [];
     for (let i = 0; i < candidates.length; i++) {
