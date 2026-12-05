@@ -337,7 +337,7 @@ if (!isMainThread) {
   }
 
   // 候補リストを fastRuns で並列評価し、上位 confirmTopK 件を confirmRuns で再確認
-  // さらに currentState がある場合は独立シードで現ベストと1対1のダブルチェックを行い、両勝ち時のみ採用する
+  // さらに currentState がある場合は独立シードで現ベストと1対1のダブルチェックを行い、合算平均で上回った場合のみ採用する
   async function pickBestCandidate(
     baseLoadout,
     candidates,
@@ -390,7 +390,7 @@ if (!isMainThread) {
 
     if (!best) return null;
 
-    // 独立シードで現ベストと1対1のダブルチェック（両勝ちの場合のみ採用）
+    // 独立シードで現ベストと1対1のダブルチェック（2回分の合算平均で上回った場合のみ採用）
     if (currentState) {
       const verifySeed = seed + DOUBLE_CHECK_SEED_OFFSET;
       const [curVerify, candVerify] = await evaluateBatch([
@@ -398,13 +398,15 @@ if (!isMainThread) {
         { loadout: toLoadout(baseLoadout, best.state), runs: confirmRuns, seed: verifySeed },
       ]);
 
-      if (candVerify.avg <= curVerify.avg) {
+      const currentCombinedAvg = (currentScore + curVerify.avg) / 2;
+      const candCombinedAvg = (bestScore + candVerify.avg) / 2;
+      if (candCombinedAvg <= currentCombinedAvg) {
         return null;
       }
 
       return {
         candidate: best,
-        score: Math.round((bestScore + candVerify.avg) / 2),
+        score: Math.round(candCombinedAvg),
       };
     }
 
@@ -887,7 +889,8 @@ if (!isMainThread) {
 
           const existingCount = Object.values(current.customs[slot]).reduce((a, b) => a + b, 0);
           const cardMax = getMaxCustomForCard(card, customMaxMap);
-          if (existingCount >= cardMax) continue;
+          const remaining = cardMax - existingCount;
+          if (remaining <= 0) continue;
 
           if (!isSupportCard(card) && existingCount === 0 && customizedNormalCount >= maxNormalCards) {
             continue;
@@ -897,11 +900,15 @@ if (!isMainThread) {
             const cObj = customById.get(String(cid));
             const maxPerType = cObj?.max ?? 1;
             const curCount = current.customs[slot][cid] || 0;
-            if (curCount >= maxPerType) continue;
+            const typeRemaining = maxPerType - curCount;
+            const addLimit = Math.min(remaining, typeRemaining);
+            if (addLimit <= 0) continue;
 
-            const next = structuredClone(current);
-            next.customs[slot][cid] = curCount + 1;
-            candidates.push({ slot, cid, state: next });
+            for (let add = 1; add <= addLimit; add++) {
+              const next = structuredClone(current);
+              next.customs[slot][cid] = curCount + add;
+              candidates.push({ slot, cid, add, state: next });
+            }
           }
         }
 
@@ -918,8 +925,8 @@ if (!isMainThread) {
         );
 
         if (best) {
-          const { slot, cid } = best.candidate;
-          current.customs[slot][cid] = (current.customs[slot][cid] || 0) + 1;
+          const { slot, cid, add } = best.candidate;
+          current.customs[slot][cid] = (current.customs[slot][cid] || 0) + add;
           currentScore = best.score;
         } else {
           break;
