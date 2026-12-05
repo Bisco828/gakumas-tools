@@ -1266,11 +1266,11 @@ if (!isMainThread) {
         idolLoadout,
         supportOptimized,
         itemPool,
-        fastRuns,
-        confirmRuns,
+        Math.max(fastRuns, 150),
+        Math.max(confirmRuns, 500),
         ownItem ? 1 : 0,
         false,
-        confirmTopK,
+        Math.max(confirmTopK, 5),
         fastMargin
       );
 
@@ -1363,11 +1363,11 @@ if (!isMainThread) {
             idolLoadout,
             bothSupport,
             itemPool,
-            fastRuns,
-            confirmRuns,
+            Math.max(fastRuns, 150),
+            Math.max(confirmRuns, 500),
             ownItem ? 1 : 0,
             false,
-            confirmTopK,
+            Math.max(confirmTopK, 5),
             fastMargin
           );
           const bothStats = await evaluate(toLoadout(idolLoadout, bothFull), finalRuns, FINAL_EVAL_SEED);
