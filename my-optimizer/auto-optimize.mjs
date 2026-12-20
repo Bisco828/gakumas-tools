@@ -457,11 +457,162 @@ if (!isMainThread) {
     return total;
   }
 
+  let activeMaxCost = 858;
+  const COST_RELAX_BUFFER = 180;
+
   function isCostAllowed(curCards, nextCards, slot, maxCost) {
     if (!maxCost) return true;
     const nextCost = getGroupCost(nextCards, slot);
     if (nextCost <= maxCost) return true;
     return nextCost < getGroupCost(curCards, slot);
+  }
+
+  async function compressGroupCost(
+    baseLoadout,
+    state,
+    hasOwnCard,
+    cardPool,
+    maxSupportCards,
+    maxCost,
+    fastRuns,
+    confirmRuns,
+    confirmTopK,
+    seedBase,
+    silent = false
+  ) {
+    if (!maxCost) return { state, changed: false };
+    let current = structuredClone(state);
+    let changed = false;
+    let seed = seedBase;
+
+    const groups = [
+      { name: "メイン", start: 0, slots: hasOwnCard ? [1, 2, 3, 4, 5] : [0, 1, 2, 3, 4, 5] },
+      { name: "サブ", start: 6, slots: hasOwnCard ? [7, 8, 9, 10, 11] : [6, 7, 8, 9, 10, 11] },
+    ];
+
+    for (const group of groups) {
+      let guard = 0;
+      while (getGroupCost(current.cards, group.start) > maxCost && guard++ < 6) {
+        const curCost = getGroupCost(current.cards, group.start);
+        const withinLimit = [];
+        const reduced = [];
+
+        for (const slot of group.slots) {
+          const groupAlreadyHasSupport = hasSupportCardInGroup(current.cards, slot);
+          const otherSupportCount = countSupportCards(current.cards, slot);
+          for (const cand of cardPool) {
+            if (cand.id === current.cards[slot]) continue;
+            if (cand.unique && current.cards.some((id, idx) => idx !== slot && id === cand.id)) continue;
+            if (isSupportCard(cand) && (groupAlreadyHasSupport || otherSupportCount >= maxSupportCards)) continue;
+
+            const next = structuredClone(current);
+            next.cards[slot] = cand.id;
+            next.customs[slot] = {};
+            const nextCost = getGroupCost(next.cards, group.start);
+            if (nextCost >= curCost) continue;
+
+            const entry = { slot, cardId: cand.id, nextCost, state: next };
+            if (nextCost <= maxCost) withinLimit.push(entry);
+            else reduced.push(entry);
+          }
+        }
+
+        const pool = withinLimit.length > 0 ? withinLimit : reduced;
+        if (pool.length === 0) break;
+
+        seed++;
+        const fastRes = await evaluateBatch(
+          pool.map((c) => ({ loadout: toLoadout(baseLoadout, c.state), runs: fastRuns, seed }))
+        );
+        const ranked = pool
+          .map((c, i) => ({ cand: c, avg: fastRes[i].avg }))
+          .sort((a, b) => b.avg - a.avg)
+          .slice(0, Math.max(confirmTopK, 4));
+
+        let best = ranked[0];
+        if (confirmRuns > fastRuns && ranked.length > 1) {
+          const confRes = await evaluateBatch(
+            ranked.map((r) => ({ loadout: toLoadout(baseLoadout, r.cand.state), runs: confirmRuns, seed }))
+          );
+          let bestIdx = 0;
+          for (let i = 1; i < confRes.length; i++) {
+            if (confRes[i].avg > confRes[bestIdx].avg) bestIdx = i;
+          }
+          best = { cand: ranked[bestIdx].cand, avg: confRes[bestIdx].avg };
+        }
+
+        if (!silent) {
+          const beforeName = cardById.get(current.cards[best.cand.slot])?.name || current.cards[best.cand.slot];
+          const afterName = cardById.get(best.cand.cardId)?.name || best.cand.cardId;
+          console.log("  [コスト圧縮:" + group.name + "] " + beforeName + " -> " + afterName + " (" + curCost + " -> " + best.cand.nextCost + " / 暫定: " + best.avg + ")");
+        }
+        current = best.cand.state;
+        changed = true;
+      }
+    }
+
+    return { state: current, changed };
+  }
+
+  async function refineUncustomizedCards(
+    baseLoadout,
+    state,
+    hasOwnCard,
+    cardPool,
+    fastRuns,
+    confirmRuns = fastRuns,
+    confirmTopK = 3,
+    fastMargin = DEFAULT_FAST_MARGIN
+  ) {
+    let current = structuredClone(state);
+    const baseEvalRuns = confirmRuns > fastRuns ? confirmRuns : fastRuns;
+    const normalPool = cardPool.filter((c) => !isSupportCard(c));
+    let stepSeed = 5001;
+    let improvedCount = 0;
+
+    for (let slot = 0; slot < 12; slot++) {
+      if (hasOwnCard && (slot === 0 || slot === 6)) continue;
+      if (isSupportCard(cardById.get(current.cards[slot]))) continue;
+      const customCnt = Object.values(current.customs[slot] || {}).reduce((a, b) => a + b, 0);
+      if (customCnt > 0) continue;
+
+      stepSeed++;
+      const currentScore = (await evaluate(toLoadout(baseLoadout, current), baseEvalRuns, stepSeed)).avg;
+
+      const candidates = [];
+      for (const cand of normalPool) {
+        if (cand.id === current.cards[slot]) continue;
+        if (cand.unique && current.cards.some((id, idx) => idx !== slot && id === cand.id)) continue;
+
+        const next = structuredClone(current);
+        next.cards[slot] = cand.id;
+        next.customs[slot] = {};
+        if (!isCostAllowed(current.cards, next.cards, slot, activeMaxCost)) continue;
+        candidates.push({ id: cand.id, state: next });
+      }
+
+      const best = await pickBestCandidate(
+        baseLoadout,
+        candidates,
+        currentScore,
+        fastRuns,
+        confirmRuns,
+        confirmTopK,
+        stepSeed,
+        fastMargin,
+        current
+      );
+      if (best) {
+        current.cards[slot] = best.candidate.id;
+        current.customs[slot] = {};
+        improvedCount++;
+      }
+    }
+
+    if (improvedCount > 0) {
+      console.log("  [仕上げ再探索] 無カスタム枠を" + improvedCount + "箇所改善");
+    }
+    return current;
   }
 
   async function optimizeSupportCardsWithCustoms(
@@ -514,7 +665,7 @@ if (!isMainThread) {
             const next = structuredClone(current);
             next.cards[slot] = cand.id;
             next.customs[slot] = { ...customObj };
-            if (!isCostAllowed(current.cards, next.cards, slot, typeof cfg !== "undefined" ? cfg.maxCost : 858)) continue;
+            if (!isCostAllowed(current.cards, next.cards, slot, activeMaxCost)) continue;
             candidates.push({ slot, cardId: cand.id, customObj, state: next });
           }
         }
@@ -782,7 +933,8 @@ if (!isMainThread) {
           const next = structuredClone(current);
           next.cards[slot] = cand.id;
           next.customs[slot] = {};
-          if (!isCostAllowed(current.cards, next.cards, slot, typeof cfg !== "undefined" ? cfg.maxCost : 858)) continue;
+          const relaxedLimit = activeMaxCost ? activeMaxCost + COST_RELAX_BUFFER : 0;
+          if (!isCostAllowed(current.cards, next.cards, slot, relaxedLimit)) continue;
           candidates.push({ id: cand.id, state: next });
         }
 
@@ -805,7 +957,27 @@ if (!isMainThread) {
         }
       }
 
-      if (!silent) console.log(`  [デッキ第${pass}周] 暫定平均スコア: ${currentScore}`);
+      const compressed = await compressGroupCost(
+        baseLoadout,
+        current,
+        hasOwnCard,
+        cardPool,
+        maxSupportCards,
+        activeMaxCost,
+        fastRuns,
+        confirmRuns,
+        confirmTopK,
+        stepSeed + 500,
+        silent
+      );
+      if (compressed.changed) {
+        current = compressed.state;
+        stepSeed++;
+        currentScore = (await evaluate(toLoadout(baseLoadout, current), baseEvalRuns, stepSeed)).avg;
+        improved = true;
+      }
+
+      if (!silent) console.log("  [デッキ第" + pass + "周] 暫定平均スコア: " + currentScore + " (コスト: メイン" + getGroupCost(current.cards, 0) + " / サブ" + getGroupCost(current.cards, 6) + ")");
       if (!improved) break;
     }
 
@@ -1079,9 +1251,19 @@ if (!isMainThread) {
       opts.fastMargin,
       opts.maxSupportCards
     );
-    const fullOpt = await optimizeItemsOnly(
+    const refinedOpt = await refineUncustomizedCards(
       idolLoadout,
       supportOpt,
+      hasOwnCard,
+      cardPool,
+      opts.fastRuns,
+      opts.confirmRuns,
+      opts.confirmTopK,
+      opts.fastMargin
+    );
+    const fullOpt = await optimizeItemsOnly(
+      idolLoadout,
+      refinedOpt,
       itemPool,
       Math.max(opts.fastRuns, 60),
       Math.max(opts.confirmRuns, 200),
@@ -1149,11 +1331,12 @@ if (!isMainThread) {
       customMaxMap: loadCustomMaxMap(cfg.customMaxOverrides || {}),
     };
 
+    activeMaxCost = cfg.maxCost ?? 858;
     if (stage.plan === "anomaly") {
-      opts.passes = 1;
-      opts.confirmRuns = Math.min(opts.confirmRuns, 80);
-      opts.confirmTopK = Math.min(opts.confirmTopK, 2);
-      console.log(`  [アノマリー軽量化] passes=${opts.passes} / confirmRuns=${opts.confirmRuns} / confirmTopK=${opts.confirmTopK}`);
+      opts.passes = cfg.search?.anomalyPasses ?? 1;
+      opts.confirmRuns = Math.min(opts.confirmRuns, cfg.search?.anomalyConfirmRuns ?? 120);
+      opts.confirmTopK = Math.min(opts.confirmTopK, cfg.search?.anomalyConfirmTopK ?? 3);
+      console.log("  [アノマリー調整] passes=" + opts.passes + " / confirmRuns=" + opts.confirmRuns + " / confirmTopK=" + opts.confirmTopK + " / maxCost=" + activeMaxCost);
     }
 
     const targetEntries =
