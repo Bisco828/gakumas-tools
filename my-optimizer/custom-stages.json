@@ -1,0 +1,85 @@
+[
+  {
+    "id": 9582,
+    "name": "シーズン58 ステージ2 (仮)",
+    "type": "contest",
+    "preview": true,
+    "season": 58,
+    "stage": 2,
+    "round": "",
+    "plan": "logic",
+    "criteria": {
+      "vocal": 0.2,
+      "dance": 0.45,
+      "visual": 0.35
+    },
+    "turnTypes": [
+      "dance",
+      "visual",
+      "dance",
+      "vocal",
+      "dance",
+      "vocal",
+      "visual",
+      "dance"
+    ],
+    "turnCounts": {
+      "vocal": 2,
+      "dance": 4,
+      "visual": 2
+    },
+    "firstTurns": {
+      "vocal": 0,
+      "dance": 1,
+      "visual": 0
+    },
+    "effects": [
+      {
+        "phase": "cardUsed",
+        "conditions": [
+          {
+            "type": "binary",
+            "op": "&",
+            "left": {
+              "type": "comparison",
+              "op": "==",
+              "left": {
+                "type": "identifier",
+                "name": "cardSourceType"
+              },
+              "right": {
+                "type": "identifier",
+                "name": "pIdol"
+              }
+            },
+            "right": {
+              "type": "comparison",
+              "op": ">=",
+              "left": {
+                "type": "identifier",
+                "name": "motivation"
+              },
+              "right": {
+                "type": "number",
+                "value": 12
+              }
+            }
+          }
+        ],
+        "actions": [
+          {
+            "type": "assignment",
+            "lhs": "motivation",
+            "op": "+=",
+            "rhs": {
+              "type": "number",
+              "value": 7
+            }
+          }
+        ],
+        "limit": 4
+      }
+    ],
+    "linkTurnCounts": []
+  }
+]

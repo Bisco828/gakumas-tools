@@ -7,6 +7,29 @@ import { createSimulation } from "@/simulator";
 import { loadoutToSearchParams } from "gakumas-loadout";
 import { loadoutFromQuery, silenceConsole } from "../tests/lib.mjs";
 
+const CUSTOM_STAGES_URL = new URL("./custom-stages.json", import.meta.url);
+function loadCustomStageMap() {
+  const map = new Map();
+  if (!existsSync(CUSTOM_STAGES_URL)) return map;
+  try {
+    const parsed = JSON.parse(readFileSync(CUSTOM_STAGES_URL, "utf8"));
+    const list = Array.isArray(parsed) ? parsed : [parsed];
+    for (const st of list) {
+      if (!st || !Number.isFinite(Number(st.id))) continue;
+      map.set(Number(st.id), { ...st, id: Number(st.id) });
+    }
+  } catch (e) {
+    if (isMainThread) console.warn("  [警告] custom-stages.json の読み込みに失敗しました: " + e.message);
+  }
+  return map;
+}
+const customStageMap = loadCustomStageMap();
+function getStageById(stageId) {
+  const id = Number(stageId);
+  if (!Number.isFinite(id)) return null;
+  return customStageMap.get(id) || Stages.getById(id);
+}
+
 // 1回分のシミュレーション実行（ワーカー・メイン共通）
 async function evaluateLocal(loadout, runs, seed = 1) {
   const restore = silenceConsole();
@@ -14,7 +37,7 @@ async function evaluateLocal(loadout, runs, seed = 1) {
     resetRand(seed);
     const config = new IdolStageConfig(
       new IdolConfig(loadout),
-      new StageConfig(Stages.getById(loadout.stageId)),
+      new StageConfig(getStageById(loadout.stageId)),
       loadout.enterPercents
     );
     const sim = createSimulation(config, null, "HeuristicStrategy");
@@ -467,6 +490,43 @@ if (!isMainThread) {
     return nextCost < getGroupCost(curCards, slot);
   }
 
+  function hasAnyCustom(customObj) {
+    return Object.values(customObj || {}).reduce((a, b) => a + b, 0) > 0;
+  }
+
+  function isSameState(a, b) {
+    if (!a || !b) return false;
+    if (a.items.length !== b.items.length || a.cards.length !== b.cards.length) return false;
+    for (let i = 0; i < a.items.length; i++) {
+      if (a.items[i] !== b.items[i]) return false;
+    }
+    for (let i = 0; i < a.cards.length; i++) {
+      if (a.cards[i] !== b.cards[i]) return false;
+      if (!isSameCustomObj(a.customs[i], b.customs[i])) return false;
+    }
+    return true;
+  }
+
+  function isWithinMaxCost(state) {
+    if (!activeMaxCost) return true;
+    return getGroupCost(state.cards, 0) <= activeMaxCost && getGroupCost(state.cards, 6) <= activeMaxCost;
+  }
+
+  async function verifyOrRollback(baseLoadout, beforeState, afterState, verifyRuns, seed, label) {
+    if (isSameState(beforeState, afterState)) return afterState;
+    if (!isWithinMaxCost(beforeState) && isWithinMaxCost(afterState)) return afterState;
+    const [beforeRes, afterRes] = await evaluateBatch([
+      { loadout: toLoadout(baseLoadout, beforeState), runs: verifyRuns, seed },
+      { loadout: toLoadout(baseLoadout, afterState), runs: verifyRuns, seed },
+    ]);
+    if (afterRes.avg < beforeRes.avg) {
+      console.log("  [検算ロールバック:" + label + "] " + beforeRes.avg + " -> " + afterRes.avg + " (低下のため変更を破棄)");
+      return beforeState;
+    }
+    console.log("  [検算OK:" + label + "] " + beforeRes.avg + " -> " + afterRes.avg + " (+" + (afterRes.avg - beforeRes.avg) + ")");
+    return afterState;
+  }
+
   async function compressGroupCost(
     baseLoadout,
     state,
@@ -494,30 +554,34 @@ if (!isMainThread) {
       let guard = 0;
       while (getGroupCost(current.cards, group.start) > maxCost && guard++ < 6) {
         const curCost = getGroupCost(current.cards, group.start);
-        const withinLimit = [];
-        const reduced = [];
+        const collectCandidates = (targetSlots) => {
+          const withinLimit = [];
+          const reduced = [];
+          for (const slot of targetSlots) {
+            const groupAlreadyHasSupport = hasSupportCardInGroup(current.cards, slot);
+            const otherSupportCount = countSupportCards(current.cards, slot);
+            for (const cand of cardPool) {
+              if (cand.id === current.cards[slot]) continue;
+              if (cand.unique && current.cards.some((id, idx) => idx !== slot && id === cand.id)) continue;
+              if (isSupportCard(cand) && (groupAlreadyHasSupport || otherSupportCount >= maxSupportCards)) continue;
 
-        for (const slot of group.slots) {
-          const groupAlreadyHasSupport = hasSupportCardInGroup(current.cards, slot);
-          const otherSupportCount = countSupportCards(current.cards, slot);
-          for (const cand of cardPool) {
-            if (cand.id === current.cards[slot]) continue;
-            if (cand.unique && current.cards.some((id, idx) => idx !== slot && id === cand.id)) continue;
-            if (isSupportCard(cand) && (groupAlreadyHasSupport || otherSupportCount >= maxSupportCards)) continue;
+              const next = structuredClone(current);
+              next.cards[slot] = cand.id;
+              next.customs[slot] = {};
+              const nextCost = getGroupCost(next.cards, group.start);
+              if (nextCost >= curCost) continue;
 
-            const next = structuredClone(current);
-            next.cards[slot] = cand.id;
-            next.customs[slot] = {};
-            const nextCost = getGroupCost(next.cards, group.start);
-            if (nextCost >= curCost) continue;
-
-            const entry = { slot, cardId: cand.id, nextCost, state: next };
-            if (nextCost <= maxCost) withinLimit.push(entry);
-            else reduced.push(entry);
+              const entry = { slot, cardId: cand.id, nextCost, state: next };
+              if (nextCost <= maxCost) withinLimit.push(entry);
+              else reduced.push(entry);
+            }
           }
-        }
+          return withinLimit.length > 0 ? withinLimit : reduced;
+        };
 
-        const pool = withinLimit.length > 0 ? withinLimit : reduced;
+        const uncustomizedGroupSlots = group.slots.filter((s) => !hasAnyCustom(current.customs[s]));
+        let pool = uncustomizedGroupSlots.length > 0 ? collectCandidates(uncustomizedGroupSlots) : [];
+        if (pool.length === 0) pool = collectCandidates(group.slots);
         if (pool.length === 0) break;
 
         seed++;
@@ -650,10 +714,9 @@ if (!isMainThread) {
         targetSlots = [existingSupportSlot];
       } else {
         if (countSupportCards(current.cards) >= maxSupportCards) continue;
-        const uncustomizedSlots = slots.filter(
-          (s) => Object.values(current.customs[s] || {}).reduce((a, b) => a + b, 0) === 0
-        );
-        targetSlots = uncustomizedSlots.length > 0 ? uncustomizedSlots : slots;
+        const uncustomizedSlots = slots.filter((s) => !hasAnyCustom(current.customs[s]));
+        if (uncustomizedSlots.length === 0) continue;
+        targetSlots = uncustomizedSlots;
       }
 
       const candidates = [];
@@ -884,6 +947,7 @@ if (!isMainThread) {
 
       for (let slot = 0; slot < 12; slot++) {
         if (hasOwnCard && slot === 0) continue;
+        if (!(hasOwnCard && slot === 6) && hasAnyCustom(current.customs[slot])) continue;
 
         if (hasOwnCard && slot === 6) {
           if (!subCardPool || subCardPool.length <= 1) continue;
@@ -1214,7 +1278,8 @@ if (!isMainThread) {
     subCardPool,
     opts,
   }) {
-    const deckOpt = await optimizeDeck(
+    const verifyRuns = Math.min(opts.finalRuns || 500, Math.max(opts.confirmRuns || 200, 300));
+    const deckOptRaw = await optimizeDeck(
       idolLoadout,
       startState,
       hasOwnCard,
@@ -1230,7 +1295,8 @@ if (!isMainThread) {
       opts.fastMargin,
       opts.maxSupportCards
     );
-    const customOpt = await optimizeCustomizations(
+    const deckOpt = await verifyOrRollback(idolLoadout, startState, deckOptRaw, verifyRuns, 7001, "デッキ探索");
+    const customOptRaw = await optimizeCustomizations(
       idolLoadout,
       deckOpt,
       opts.maxCustomCards,
@@ -1240,7 +1306,8 @@ if (!isMainThread) {
       opts.confirmTopK,
       opts.fastMargin
     );
-    const supportOpt = await optimizeSupportCardsWithCustoms(
+    const customOpt = await verifyOrRollback(idolLoadout, deckOpt, customOptRaw, verifyRuns, 7002, "カスタム最適化");
+    const supportOptRaw = await optimizeSupportCardsWithCustoms(
       idolLoadout,
       customOpt,
       cardPool,
@@ -1251,7 +1318,8 @@ if (!isMainThread) {
       opts.fastMargin,
       opts.maxSupportCards
     );
-    const refinedOpt = await refineUncustomizedCards(
+    const supportOpt = await verifyOrRollback(idolLoadout, customOpt, supportOptRaw, verifyRuns, 7003, "サポカ再最適化");
+    const refinedOptRaw = await refineUncustomizedCards(
       idolLoadout,
       supportOpt,
       hasOwnCard,
@@ -1261,7 +1329,8 @@ if (!isMainThread) {
       opts.confirmTopK,
       opts.fastMargin
     );
-    const fullOpt = await optimizeItemsOnly(
+    const refinedOpt = await verifyOrRollback(idolLoadout, supportOpt, refinedOptRaw, verifyRuns, 7004, "仕上げ再探索");
+    const fullOptRaw = await optimizeItemsOnly(
       idolLoadout,
       refinedOpt,
       itemPool,
@@ -1272,6 +1341,7 @@ if (!isMainThread) {
       Math.max(opts.confirmTopK, 3),
       opts.fastMargin
     );
+    const fullOpt = await verifyOrRollback(idolLoadout, refinedOpt, fullOptRaw, verifyRuns, 7005, "最終Pアイテム");
 
     const finalLoadout = toLoadout(idolLoadout, fullOpt);
     const finalStats = await evaluate(finalLoadout, opts.finalRuns, FINAL_EVAL_SEED);
@@ -1301,7 +1371,7 @@ if (!isMainThread) {
   }
 
   async function runForStage(stageId, stageLabel, cfg) {
-    const stage = Stages.getById(stageId);
+    const stage = getStageById(stageId);
     if (!stage) {
       console.warn(`ステージID ${stageId} が見つかりません。スキップします。`);
       return null;
