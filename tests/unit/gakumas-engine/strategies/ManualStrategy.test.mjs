@@ -327,3 +327,167 @@ test("manual play sets the values it's given and asks again with them", async ()
   assert.equal(state[S.stamina], 40);
   assert.deepEqual(decision, { card: 0 });
 });
+
+test("恩に報いる一番星 asks which cards to grow when 全力 starts", async () => {
+  // 935 grows up to 2 chosen cards when the stance changes to 全力 with
+  // 全力値 10 or more. Manual play asks the player which.
+  const engine = createEngine({ skillCardIds: [935, 19, 20, 21, 22] });
+  let state = engine.startStage(engine.getInitialState());
+  const idx = (id) => state[S.cardMap].findIndex((c) => c.id === id);
+  const all = [...state[S.handCards], ...state[S.deckCards]];
+  state[S.handCards] = [idx(935), idx(19), idx(20)];
+  state[S.deckCards] = all.filter((c) => !state[S.handCards].includes(c));
+
+  const prompts = [];
+  const strategy = new ManualStrategy(
+    {
+      executeDecision(prev) {
+        const next = structuredClone(prev);
+        next[S.fullPowerCharge] = 10;
+        engine.buffManager.setStance(next, "fullPower");
+        return next;
+      },
+    },
+    async (request) => {
+      prompts.push(request);
+      return [request.cards.indexOf(idx(19))];
+    },
+  );
+  engine.strategy = strategy;
+
+  state = await play(strategy, engine, state, { card: idx(935) });
+  state = await play(strategy, strategy.engine, state, { card: null });
+  assert.deepEqual(
+    prompts.map((p) => [p.type, p.num, p.optional]),
+    [["GROW_SELECTION", 2, true]],
+  );
+  // Only the picked card grew.
+  assert.notDeepEqual(state[S.cardMap][idx(19)].growth ?? {}, {});
+  assert.deepEqual(state[S.cardMap][idx(20)].growth ?? {}, {});
+});
+
+// A random effect (ランダムな手札1枚を強化) in Manual play, from a hand of
+// unupgraded cards 19 and 21.
+async function upgradeRandom(options, answer, handIds = [19, 21]) {
+  const engine = createEngine({ skillCardIds: [19, 21, 23, 25] });
+  let state = engine.startStage(engine.getInitialState());
+  const start = state[S.cardMap];
+  const idx = (id) => start.findIndex((c) => c.id === id);
+  const hand = handIds.map(idx);
+  const all = [...state[S.handCards], ...state[S.deckCards]];
+  state[S.handCards] = hand;
+  state[S.deckCards] = all.filter((c) => !hand.includes(c));
+  const before = hand.map((c) => state[S.cardMap][c].id);
+
+  const prompts = [];
+  const strategy = new ManualStrategy(
+    {
+      executeDecision(prev) {
+        const next = structuredClone(prev);
+        engine.cardManager.upgradeRandomCardInHand(next);
+        return next;
+      },
+    },
+    async (request) => {
+      prompts.push(request);
+      return answer(request, idx);
+    },
+    options,
+  );
+  engine.strategy = strategy;
+  strategy.deciding = true; // as once play reaches its first decision
+  resetRand(7);
+  state = await play(strategy, strategy.engine, state, { card: null });
+  const upgraded = hand.filter((c, i) => state[S.cardMap][c].id !== before[i]);
+  return { prompts, upgraded, idx };
+}
+
+test("manual play asks which card a random effect takes, and takes it", async () => {
+  const { prompts, upgraded, idx } = await upgradeRandom(
+    { pickRandom: true },
+    (request, idx) => [request.cards.indexOf(idx(21))],
+  );
+  assert.deepEqual(
+    prompts.map((p) => [p.type, p.num, p.optional, p.cards.length]),
+    [["RANDOM_SELECTION", 1, true, 2]],
+  );
+  assert.deepEqual(upgraded, [idx(21)]);
+});
+
+test("picking none leaves a random effect random", async () => {
+  const { prompts, upgraded } = await upgradeRandom({ pickRandom: true }, () => []);
+  assert.equal(prompts.length, 1);
+  assert.equal(upgraded.length, 1);
+});
+
+test("manual play doesn't ask about random effects unless asked to, or with one card", async () => {
+  const off = await upgradeRandom(undefined, () => assert.fail("asked"));
+  assert.equal(off.upgraded.length, 1);
+  const one = await upgradeRandom({ pickRandom: true }, () => assert.fail("asked"), [19]);
+  assert.deepEqual(one.upgraded, [one.idx(19)]);
+});
+
+test("before the first decision a random effect stays random, unasked", async () => {
+  const engine = createEngine({ skillCardIds: [19, 21, 23, 25] });
+  const state = engine.startStage(engine.getInitialState());
+  const strategy = new ManualStrategy(engine, () => assert.fail("asked"), {
+    pickRandom: true,
+  });
+  assert.equal(strategy.pickRandomCard(state, [0, 1]), null);
+  assert.equal(strategy.pickRandomNewCard(state, [19, 21]), null);
+});
+
+// A random upgraded card added to the hand (花萌ゆ季節, 初星スペシャル青汁).
+async function addRandomNew(options, answer) {
+  const engine = createEngine({ skillCardIds: [19, 21, 23, 25] });
+  let state = engine.startStage(engine.getInitialState());
+  state[S.handCards] = state[S.handCards].slice(0, 2);
+  const prompts = [];
+  const strategy = new ManualStrategy(
+    {
+      executeDecision(prev) {
+        const next = structuredClone(prev);
+        engine.cardManager.addRandomUpgradedCardToHand(next);
+        return next;
+      },
+    },
+    async (request) => {
+      prompts.push(request);
+      return answer(request);
+    },
+    options,
+  );
+  engine.strategy = strategy;
+  strategy.deciding = true;
+  resetRand(7);
+  const before = state[S.cardMap].length;
+  state = await play(strategy, strategy.engine, state, { card: null });
+  const added = state[S.cardMap].slice(before).map((c) => c.id);
+  return { prompts, added, hand: state[S.handCards] };
+}
+
+test("manual play asks which card a random effect added, and adds it", async () => {
+  let pool;
+  const { prompts, added, hand } = await addRandomNew(
+    { pickRandom: true },
+    (request) => {
+      pool = request.cards;
+      return [3];
+    },
+  );
+  assert.deepEqual(
+    prompts.map((p) => [p.type, p.num, p.optional]),
+    [["NEW_CARD_SELECTION", 1, true]],
+  );
+  assert.ok(pool.length > 3);
+  assert.deepEqual(added, [pool[3]]);
+  assert.equal(hand.length, 3);
+});
+
+test("picking none adds a random card", async () => {
+  const { prompts, added } = await addRandomNew({ pickRandom: true }, () => []);
+  assert.equal(prompts.length, 1);
+  assert.equal(added.length, 1);
+  const off = await addRandomNew(undefined, () => assert.fail("asked"));
+  assert.equal(off.added.length, 1);
+});

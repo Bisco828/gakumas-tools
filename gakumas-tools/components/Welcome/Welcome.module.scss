@@ -146,3 +146,74 @@
   font-size: tokens.$text-sm;
   line-height: 1.4;
 }
+
+.newest {
+  h3 {
+    margin: 0 0 tokens.$space-3;
+    text-align: center;
+    font-size: tokens.$text-base;
+    color: tokens.$surface-ink-muted;
+  }
+
+  ul {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: tokens.$space-2;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  a {
+    display: block;
+    border-radius: 4px;
+    overflow: hidden;
+  }
+}
+
+.season {
+  h3 {
+    margin: 0 0 tokens.$space-3;
+    text-align: center;
+    font-size: tokens.$text-base;
+    color: tokens.$surface-ink-muted;
+  }
+
+  ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: tokens.$space-3;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+}
+
+.seasonStage {
+  display: flex;
+  flex-direction: column;
+  gap: tokens.$space-2;
+  padding: tokens.$space-3;
+  @include mixins.card-interactive;
+}
+
+.seasonStageLink {
+  display: flex;
+  flex-direction: column;
+  gap: tokens.$space-1;
+  color: inherit;
+  text-decoration: none;
+}
+
+.seasonStageLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: tokens.$space-2;
+}
+
+.seasonBoard {
+  display: flex;
+  justify-content: center;
+  margin-top: tokens.$space-3;
+}

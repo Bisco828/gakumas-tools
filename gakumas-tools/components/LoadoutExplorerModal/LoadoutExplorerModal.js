@@ -4,14 +4,11 @@ import { useSession } from "next-auth/react";
 import { useTranslations } from "next-intl";
 import { FaArrowRight, FaLock, FaXmark } from "react-icons/fa6";
 import { PIdols } from "gakumas-data";
-import gkImg from "gakumas-images";
 import { IdolConfig, IdolStageConfig, StageConfig } from "gakumas-engine";
 import Button from "@/components/Button";
-import ButtonGroup from "@/components/ButtonGroup";
 import EntityIcon from "@/components/EntityIcon";
 import EntityPickerModal from "@/components/EntityPickerModal";
 import IconButton from "@/components/IconButton";
-import Image from "@/components/Image";
 import Modal from "@/components/Modal";
 import ProgressBar from "@/components/ProgressBar";
 import DataContext from "@/contexts/DataContext";
@@ -23,11 +20,10 @@ import { countUse } from "@/utils/countUse";
 import { EntityTypes } from "@/utils/entities";
 import { explore } from "@/utils/loadoutExplorer/explore";
 import {
-  exploreMemoryPairs,
-  memoryPairs,
-} from "@/utils/loadoutExplorer/memoryPairs";
-import {
   applyMoves,
+  composeCandidates,
+  composeFixedLocks,
+  composeLocks,
   defaultLocks,
   loadoutIdentity,
   memoryCandidates,
@@ -53,32 +49,15 @@ function slotContent(loadout, slot) {
   };
 }
 
-// A memory in a result row: its P-idol's icon, its name and its role.
-function MemoryLine({ memory, role }) {
-  const pIdol = PIdols.getById(memory.pIdolId);
-  return (
-    <div className={styles.move}>
-      <div className={styles.icon}>
-        {pIdol && (
-          <Image src={gkImg(pIdol).icon} width={36} height={36} alt={pIdol.title} />
-        )}
-      </div>
-      <span className={styles.memoryName}>
-        <span className={styles.role}>{role}</span> {memory.name}
-      </span>
-    </div>
-  );
-}
-
 function LoadoutExplorerModal() {
   const t = useTranslations("LoadoutExplorerModal");
-  const { loadout, stage, setLoadout, setMemoryPair } =
-    useContext(LoadoutContext);
+  const { loadout, stage, setLoadout } = useContext(LoadoutContext);
   const { status } = useSession();
   const { memories, memoriesLoading, fetchMemories } = useContext(DataContext);
-  const [mode, setMode] = useState("swaps");
   const { setModal, closeModal } = useContext(ModalContext);
   const [locks, setLocks] = useState(() => defaultLocks(loadout));
+  // メモリー合成: the 合成先's card group, or null for the usual search.
+  const [compose, setCompose] = useState(null);
   const [cards, setCards] = useState([]);
   const [pItemIds, setPItemIds] = useState([]);
   const [planAdded, setPlanAdded] = useState(false);
@@ -95,47 +74,65 @@ function LoadoutExplorerModal() {
 
   const identity = useMemo(() => loadoutIdentity(loadout), [loadout]);
   const idolId = PIdols.getById(identity.pIdolId)?.idolId;
-  const candidates = { cards, pItemIds };
-  const swapCount = singleMoves(loadout, candidates, { locks }).length;
-  const pairCount = useMemo(
-    () => memoryPairs(memories, stage.plan).length,
-    [memories, stage],
+  const composing = compose != null;
+  const fixed = useMemo(
+    () => (composing ? composeFixedLocks(loadout, compose) : new Set()),
+    [loadout, compose],
   );
+  const candidates = composing ? composeCandidates({ cards }) : { cards, pItemIds };
+  const swapCount = singleMoves(loadout, candidates, { locks }).length;
   const running = !!progress;
-  const count = mode == "swaps" ? swapCount : pairCount;
-
-  const switchMode = (next) => {
-    if (running) return;
-    setMode(next);
-    setResult(null);
-    setError(null);
-  };
+  const count = swapCount;
 
   const toggleLock = (slot) =>
+    !fixed.has(slot) &&
     setLocks((cur) => {
       const next = new Set(cur);
       next.has(slot) ? next.delete(slot) : next.add(slot);
       return next;
     });
 
+  // In メモリー合成 a 候補 has no カスタム, so the picker offers none.
   const pickCard = (index) =>
     setModal(
       <EntityPickerModal
         type={EntityTypes.SKILL_CARD}
         id={cards[index]?.id}
-        customizations={cards[index]?.customizations}
+        customizations={composing ? undefined : cards[index]?.customizations}
         onPick={(card) =>
           setCards((cur) => {
             const next = [...cur];
-            next[index] = { customizations: next[index]?.customizations || {}, id: card.id };
+            next[index] = {
+              customizations: composing ? {} : next[index]?.customizations || {},
+              id: card.id,
+            };
             return next;
           })
         }
-        onCustomize={(customizations) =>
-          setCards((cur) => cur.map((c, i) => (i == index ? { ...c, customizations } : c)))
+        onCustomize={
+          composing
+            ? undefined
+            : (customizations) =>
+                setCards((cur) => cur.map((c, i) => (i == index ? { ...c, customizations } : c)))
         }
       />,
     );
+
+  // Picking the 合成先 locks the rest; picking it again goes back to the
+  // usual search. 候補 lose their カスタム and P-items in it.
+  const chooseCompose = (group) => {
+    setResult(null);
+    if (compose == group) {
+      setCompose(null);
+      setLocks(defaultLocks(loadout));
+      return;
+    }
+    setCompose(group);
+    setLocks(composeLocks(loadout, group));
+    setCards((cur) => composeCandidates({ cards: cur }).cards);
+    setPItemIds([]);
+    setPlanAdded(false);
+  };
 
   const pickPItem = (index) =>
     setModal(
@@ -165,7 +162,7 @@ function LoadoutExplorerModal() {
     const next = planCandidates(
       loadout,
       { cards, pItemIds },
-      { produceExam: !!stage.produceExamId },
+      { produceExam: stage.type == "produceExam" },
     );
     setCards(next.cards);
     setPItemIds(next.pItemIds);
@@ -179,8 +176,8 @@ function LoadoutExplorerModal() {
   };
 
   async function run() {
-    const swaps = mode == "swaps";
-    countUse(swaps ? "explorerRun" : "explorerPairsRun");
+    countUse("explorerRun");
+    if (composing) countUse("explorerCompose");
     const controller = new AbortController();
     abortRef.current = controller;
     setResult(null);
@@ -188,7 +185,7 @@ function LoadoutExplorerModal() {
     const stageConfig = new StageConfig(stage);
     const toConfig = (l) =>
       new IdolStageConfig(new IdolConfig(l), stageConfig, l.enterPercents);
-    let phase = { name: swaps ? "singles" : "pairs", count };
+    let phase = { name: "singles", count };
     setProgress({ phase, done: 0, total: 1 });
     try {
       const options = {
@@ -211,10 +208,10 @@ function LoadoutExplorerModal() {
             controller.signal,
           ),
       };
-      const found = swaps
-        ? await explore(loadout, candidates, { ...options, locks })
-        : await exploreMemoryPairs(loadout, memories, stage, options);
-      if (found) setResult({ ...found, mode });
+      // メモリー合成 swaps one card: every pair is ranked, none cut.
+      const search = composing ? { depth: 1, keep: Infinity } : {};
+      const found = await explore(loadout, candidates, { ...options, ...search, locks });
+      if (found) setResult(found);
     } catch (e) {
       if (!controller.signal.aborted) {
         console.error(e);
@@ -227,13 +224,8 @@ function LoadoutExplorerModal() {
   }
 
   const apply = ({ config }) => {
-    if (result.mode == "swaps") {
-      countUse("explorerApplied");
-      setLoadout(applyMoves(loadout, config));
-    } else {
-      countUse("explorerPairsApplied");
-      setMemoryPair(config.main, config.sub);
-    }
+    countUse("explorerApplied");
+    setLoadout(applyMoves(loadout, config));
     closeModal();
   };
 
@@ -243,7 +235,7 @@ function LoadoutExplorerModal() {
         {...content}
         idolId={idolId}
         size="fill"
-        onClick={running ? undefined : () => toggleLock(slot)}
+        onClick={running || fixed.has(slot) ? undefined : () => toggleLock(slot)}
         showEmptyPlaceholder
       />
       {locks.has(slot) && <FaLock className={styles.lockBadge} aria-label={t("locked")} />}
@@ -257,114 +249,114 @@ function LoadoutExplorerModal() {
     <Modal dismissable={!running}>
       <h3>{t("title")}</h3>
       <div className={styles.body}>
-        <ButtonGroup
-          className={styles.modes}
-          selected={mode}
-          options={[
-            { value: "swaps", label: t("modeSwaps") },
-            { value: "memories", label: t("modeMemories") },
-          ]}
-          onChange={switchMode}
-        />
-        <p className={styles.help}>
-          {mode == "swaps" ? t("help") : t("pairsHelp")}
+        <p className={styles.help}>{t("help")}</p>
+
+        <h4 className={styles.heading}>{t("compose")}</h4>
+        <p className={styles.hint}>{t("composeHint")}</p>
+        <div className={styles.actions}>
+          <span className={styles.label}>{t("composeTarget")}</span>
+          {loadout.skillCardIdGroups.map((_, g) => (
+            <Button
+              key={g}
+              size="sm"
+              style={compose == g ? "primary" : "default"}
+              disabled={running}
+              onClick={() => chooseCompose(g)}
+            >
+              {t("composeMemory", { number: g + 1 })}
+            </Button>
+          ))}
+        </div>
+
+        <h4 className={styles.heading}>{t("loadout")}</h4>
+        <p className={styles.hint}>{t("lockHint")}</p>
+        <div className={styles.slots}>
+          {loadout.pItemIds.map((id, i) =>
+            slotIcon(`i${i}`, { type: EntityTypes.P_ITEM, id }),
+          )}
+        </div>
+        {loadout.skillCardIdGroups.map((group, g) => (
+          <div key={g} className={styles.slots}>
+            {group.map((_, i) => slotIcon(`c${g}.${i}`, slotContent(loadout, `c${g}.${i}`)))}
+          </div>
+        ))}
+
+        <h4 className={styles.heading}>{t("candidates")}</h4>
+        <p className={styles.hint}>
+          {t(composing ? "composeCandidateHint" : "candidateHint")}
         </p>
-
-        {mode == "swaps" ? (
-          <>
-            <h4 className={styles.heading}>{t("loadout")}</h4>
-            <p className={styles.hint}>{t("lockHint")}</p>
-            <div className={styles.slots}>
-              {loadout.pItemIds.map((id, i) =>
-                slotIcon(`i${i}`, { type: EntityTypes.P_ITEM, id }),
-              )}
-            </div>
-            {loadout.skillCardIdGroups.map((group, g) => (
-              <div key={g} className={styles.slots}>
-                {group.map((_, i) => slotIcon(`c${g}.${i}`, slotContent(loadout, `c${g}.${i}`)))}
+        <div className={styles.slots}>
+          {cards.map((card, i) => (
+            <div key={`c${i}`} className={styles.candidate}>
+              <div className={styles.icon}>
+                <EntityIcon
+                  type={EntityTypes.SKILL_CARD}
+                  id={card.id}
+                  customizations={composing ? undefined : card.customizations}
+                  idolId={idolId}
+                  size="fill"
+                  onClick={running ? undefined : () => pickCard(i)}
+                />
               </div>
-            ))}
-
-            <h4 className={styles.heading}>{t("candidates")}</h4>
-            <p className={styles.hint}>{t("candidateHint")}</p>
-            <div className={styles.slots}>
-              {cards.map((card, i) => (
-                <div key={`c${i}`} className={styles.candidate}>
-                  <div className={styles.icon}>
-                    <EntityIcon
-                      type={EntityTypes.SKILL_CARD}
-                      id={card.id}
-                      customizations={card.customizations}
-                      idolId={idolId}
-                      size="fill"
-                      onClick={running ? undefined : () => pickCard(i)}
-                    />
-                  </div>
-                  <IconButton
-                    icon={FaXmark}
-                    size="small"
-                    disabled={running}
-                    ariaLabel={t("remove")}
-                    onClick={() => setCards((cur) => cur.filter((_, k) => k != i))}
-                  />
-                </div>
-              ))}
-              {pItemIds.map((id, i) => (
-                <div key={`i${i}`} className={styles.candidate}>
-                  <div className={styles.icon}>
-                    <EntityIcon
-                      type={EntityTypes.P_ITEM}
-                      id={id}
-                      size="fill"
-                      onClick={running ? undefined : () => pickPItem(i)}
-                    />
-                  </div>
-                  <IconButton
-                    icon={FaXmark}
-                    size="small"
-                    disabled={running}
-                    ariaLabel={t("remove")}
-                    onClick={() => setPItemIds((cur) => cur.filter((_, k) => k != i))}
-                  />
-                </div>
-              ))}
+              <IconButton
+                icon={FaXmark}
+                size="small"
+                disabled={running}
+                ariaLabel={t("remove")}
+                onClick={() => setCards((cur) => cur.filter((_, k) => k != i))}
+              />
             </div>
-            {planAdded && <p className={styles.hint}>{t("planHint")}</p>}
-            <div className={styles.actions}>
-              <Button size="sm" disabled={running} onClick={() => pickCard(cards.length)}>
-                {t("addCard")}
-              </Button>
-              <Button size="sm" disabled={running} onClick={() => pickPItem(pItemIds.length)}>
-                {t("addPItem")}
-              </Button>
-              {status == "authenticated" && (
-                <Button
-                  size="sm"
-                  disabled={running || memoriesLoading || !memories.length}
-                  onClick={addFromMemories}
-                >
-                  {t("addFromMemories")}
-                </Button>
-              )}
-              <Button size="sm" disabled={running || planAdded} onClick={addPlanCards}>
-                {t("addPlanCards")}
-              </Button>
-              {cards.length + pItemIds.length > 1 && (
-                <Button size="sm" disabled={running} onClick={clearCandidates}>
-                  {t("removeAll")}
-                </Button>
-              )}
+          ))}
+          {pItemIds.map((id, i) => (
+            <div key={`i${i}`} className={styles.candidate}>
+              <div className={styles.icon}>
+                <EntityIcon
+                  type={EntityTypes.P_ITEM}
+                  id={id}
+                  size="fill"
+                  onClick={running ? undefined : () => pickPItem(i)}
+                />
+              </div>
+              <IconButton
+                icon={FaXmark}
+                size="small"
+                disabled={running}
+                ariaLabel={t("remove")}
+                onClick={() => setPItemIds((cur) => cur.filter((_, k) => k != i))}
+              />
             </div>
-          </>
-        ) : status != "authenticated" ? (
-          <p className={styles.hint}>{t("signIn")}</p>
-        ) : memoriesLoading ? (
-          <p className={styles.hint}>{t("loadingMemories")}</p>
-        ) : (
-          <p className={styles.hint}>
-            {t("pairsHint", { memories: memories.length, pairs: pairCount })}
-          </p>
-        )}
+          ))}
+        </div>
+        {planAdded && <p className={styles.hint}>{t("planHint")}</p>}
+        <div className={styles.actions}>
+          <Button size="sm" disabled={running} onClick={() => pickCard(cards.length)}>
+            {t("addCard")}
+          </Button>
+          {!composing && (
+            <Button size="sm" disabled={running} onClick={() => pickPItem(pItemIds.length)}>
+              {t("addPItem")}
+            </Button>
+          )}
+          {!composing && status == "authenticated" && (
+            <Button
+              size="sm"
+              disabled={running || memoriesLoading || !memories.length}
+              onClick={addFromMemories}
+            >
+              {t("addFromMemories")}
+            </Button>
+          )}
+          {!composing && (
+            <Button size="sm" disabled={running || planAdded} onClick={addPlanCards}>
+              {t("addPlanCards")}
+            </Button>
+          )}
+          {cards.length + pItemIds.length > 1 && (
+            <Button size="sm" disabled={running} onClick={clearCandidates}>
+              {t("removeAll")}
+            </Button>
+          )}
+        </div>
 
         {running ? (
           <div className={styles.progress}>
@@ -376,9 +368,9 @@ function LoadoutExplorerModal() {
               {t("cancel")}
             </Button>
           </div>
-        ) : mode == "memories" && status != "authenticated" ? null : (
+        ) : (
           <Button style="primary" fill disabled={!count} onClick={run}>
-            {t(mode == "swaps" ? "start" : "startPairs", { count })}
+            {t("start", { count })}
           </Button>
         )}
         {error && <p className={styles.error}>{error}</p>}
@@ -387,9 +379,7 @@ function LoadoutExplorerModal() {
           <div className={styles.results}>
             <h4 className={styles.heading}>{t("results")}</h4>
             {!rows.length && (
-              <p className={styles.hint}>
-                {result.mode == "swaps" ? t("noSwaps") : t("noPairs")}
-              </p>
+              <p className={styles.hint}>{t("noSwaps")}</p>
             )}
             {current && (
               <p className={styles.hint}>
@@ -399,12 +389,7 @@ function LoadoutExplorerModal() {
             {rows.map((row, k) => (
               <div key={k} className={c(styles.row, row.better && styles.better)}>
                 <div className={styles.moves}>
-                  {result.mode == "memories" ? (
-                    <>
-                      <MemoryLine memory={row.config.main} role={t("slot", { number: 1 })} />
-                      <MemoryLine memory={row.config.sub} role={t("slot", { number: 2 })} />
-                    </>
-                  ) : row.config.map((move) => {
+                  {row.config.map((move) => {
                     const old = slotContent(loadout, move.slot);
                     return (
                       <div key={move.slot} className={styles.move}>

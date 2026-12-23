@@ -1,5 +1,5 @@
 import { Idols, PIdols, SkillCards, Stages } from "gakumas-data";
-import { getStage } from "gakumas-loadout";
+import { getStage, LESSON_STAGE_ID, OTHER_EXAM_STAGE_ID } from "gakumas-loadout";
 
 export const MAX_HISTORY = 20;
 
@@ -30,6 +30,7 @@ export function sameRunInputs(a, b) {
 }
 
 const NUM_BUCKETS = 40;
+const PERCENTILE_STEP = 2;
 
 export function summarizeScores(scores) {
   if (!scores || !scores.length) return null;
@@ -72,6 +73,11 @@ export function summarizeScores(scores) {
     bucketMin: min,
     bucketSize,
     buckets,
+    // Every PERCENTILE_STEPth percentile, so a saved run can still say how
+    // many of its runs reached a target score (utils/targetChance).
+    percentiles: Array.from({ length: 100 / PERCENTILE_STEP + 1 }, (_, i) =>
+      Math.round(q((i * PERCENTILE_STEP) / 100)),
+    ),
   };
 }
 
@@ -173,16 +179,30 @@ export function computeTicks(min, max) {
   return ticks;
 }
 
+// Every how many ticks to label so the labels fit side by side in widthPx:
+// 1 labels them all, 2 every other one, and so on. Each label is taken as
+// charPx per character plus gapPx between neighbours. Without a width yet
+// (before layout) all are labelled.
+export function tickLabelStep(labels, widthPx, charPx = 8, gapPx = 8) {
+  if (!labels?.length || !(widthPx > 0)) return 1;
+  const longest = Math.max(...labels.map((l) => String(l).length));
+  const each = longest * charPx + gapPx;
+  const fit = Math.max(1, Math.floor(widthPx / each));
+  return Math.max(1, Math.ceil(labels.length / fit));
+}
+
 export function stageKeyOf(run) {
   const id = run?.loadout?.stageId;
   if (id == null || id === "") return null;
   return String(id);
 }
 
-export function stageLabelOf(run, customLabel) {
+export function stageLabelOf(run, customLabel, otherExamLabel, lessonLabel) {
   const id = run?.loadout?.stageId;
   if (id == null) return null;
   if (id === "custom") return customLabel;
+  if (id === OTHER_EXAM_STAGE_ID) return otherExamLabel || null;
+  if (id === LESSON_STAGE_ID) return lessonLabel || null;
   const s = Stages.getById(id);
   if (s?.season != null && s?.stage != null) {
     return `S${s.season}-${s.stage}`;

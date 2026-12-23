@@ -38,10 +38,13 @@ const STAGES = readCsv("stages.csv");
 const P_DRINKS = readCsv("p_drinks.csv");
 const IDOL_ROAD_EFFECTS = readCsv("idol_road_effects.csv");
 const IDOL_ROAD_STAGES = readCsv("idol_road_stages.csv");
+const STAGE_TEXTS = readCsv("stage_texts.csv");
 const IDOL_ROAD_PATTERNS = readCsv("idol_road_patterns.csv");
 const IDOL_ROAD_PATTERN_STAGES = readCsv("idol_road_pattern_stages.csv");
 const IDOLS = readCsv("idols.csv");
 const PRODUCE_EXAMS = readCsv("produce_exams.csv");
+const PREVIEWS = readCsv("previews.csv");
+const P_IDOLS = readCsv("p_idols.csv");
 
 let totalErrors = 0;
 
@@ -244,6 +247,48 @@ validateUpgradedNames("pItem", P_ITEMS);
   }
   for (const row of IDOL_ROAD_EFFECTS) {
     if (!roadStages.has(String(row.stageId))) report("idolRoadEffect", `${row.stageId}:${row.recommendedEffect}`, "stageId", row.stageId, [`Stage #${row.stageId} is not an idolRoad stages.csv row.`]);
+  }
+}
+
+// stage_texts.csv: a contest stage's P-item as the game shows it, its name on
+// the first line and its text after. Only contest stages: Idol Road's are in
+// idol_road_texts.csv, by おすすめ効果.
+{
+  const contestStages = new Set(
+    STAGES.filter((s) => s.type == "contest").map((s) => String(s.id)),
+  );
+  const seen = new Set();
+  for (const row of STAGE_TEXTS) {
+    const id = String(row.stageId);
+    const errors = [];
+    if (!contestStages.has(id)) errors.push(`Stage #${id} is not a contest stages.csv row.`);
+    if (row.kind != "pItem") errors.push(`Kind "${row.kind}" is not pItem.`);
+    const lines = String(row.text ?? "").split("\n");
+    if (lines.length < 2 || !lines[0].trim() || !lines.slice(1).join("").trim()) errors.push("Text is not a name line followed by the P-item's text.");
+    if (seen.has(id)) errors.push(`Stage #${id} has two rows.`);
+    seen.add(id);
+    report("stageText", id, "text", row.text, errors);
+  }
+}
+
+// previews.csv: cards, P-items and P-idols shipped before the game showed
+// them (a stream or お知らせ), marked on the site as not yet confirmed in game.
+// Each names a row that exists, once.
+{
+  const rows = {
+    skillCard: new Set(SKILL_CARDS.map((r) => String(r.id))),
+    pItem: new Set(P_ITEMS.map((r) => String(r.id))),
+    pIdol: new Set(P_IDOLS.map((r) => String(r.id))),
+  };
+  const seen = new Set();
+  for (const row of PREVIEWS) {
+    const key = `${row.type}:${row.id}`;
+    const errors = [];
+    if (!rows[row.type]) errors.push(`Type "${row.type}" is not skillCard, pItem or pIdol.`);
+    else if (!rows[row.type].has(String(row.id))) errors.push(`${row.type} #${row.id} is not a row.`);
+    if (seen.has(key)) errors.push(`${key} is listed twice.`);
+    seen.add(key);
+    report("preview", key, "id", row.id, errors);
   }
 }
 

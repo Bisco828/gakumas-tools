@@ -69,6 +69,10 @@
     "events": {
       "title": "Eventos",
       "description": "Nuestras propias etapas, las mismas cartas para todos, con clasificación semanal"
+    },
+    "whatsNew": {
+      "title": "Novedades",
+      "description": "Las cartas de habilidad, objetos P, ídolos P y escenarios añadidos al sitio cada día"
     }
   },
   "NavbarMenu": {
@@ -87,7 +91,9 @@
   "Welcome": {
     "title": "Gakumas Tools",
     "introduction": "Herramientas para jugar a Gakuen Idolmaster. Calcula la puntuación necesaria en el examen final para cada rango de producción, consulta información de objetos P y cartas de habilidad, importa y busca memorias, simula formaciones de concurso ¡y mucho más!",
-    "disclaimer": "Este es un sitio no oficial hecho por fans. No está afiliado a los creadores de Gakuen Idolmaster ni cuenta con su respaldo."
+    "disclaimer": "Este es un sitio no oficial hecho por fans. No está afiliado a los creadores de Gakuen Idolmaster ni cuenta con su respaldo.",
+    "newest": "P-idols más recientes",
+    "season": "Concurso: temporada {season}"
   },
   "Calculator": {
     "scenarios": {
@@ -196,6 +202,9 @@
       "support-cards": "Cartas de apoyo",
       "stages": "Etapas"
     },
+    "tabShort": {
+      "skill-cards": "Cartas"
+    },
     "categories": {
       "reference": {
         "title": "Referencia",
@@ -212,6 +221,10 @@
       "hifTop100": {
         "title": "Top 100 de H.I.F",
         "description": "Lo que usó el top 100 de la clasificación P de cada ídolo en el H.I.F 本戦"
+      },
+      "whatsNew": {
+        "title": "Novedades",
+        "description": "Las cartas de habilidad, objetos P, ídolos P y escenarios añadidos al sitio cada día"
       }
     }
   },
@@ -455,14 +468,17 @@
     "selectScreenshots": "Seleccionar capturas",
     "dropHint": "Toca para seleccionar o suelta aquí las capturas",
     "covered": "La barra de menú tapaba algunas cartas, así que se han dejado vacías. Elígelas tú:",
-    "coveredSlots": "{name}: carta {slots}"
+    "coveredSlots": "{name}: carta {slots}",
+    "guessed": "La personalización de algunas cartas se ve igual en la captura, así que se ha adivinado. Revísalas:"
   },
   "Simulator": {
     "supportBonus": "% de bonificación de apoyo",
     "multiplierNote": "※ El multiplicador de puntuación no es preciso con parámetros superiores a 2400.",
     "previewNote": "※ La vista previa de la etapa se basa solo en los objetos P y los criterios anunciados. Aún no se conocen los tipos de turno.",
+    "entityPreviewNote": "※ Aún no confirmado en el juego: {names}. Sus efectos provienen del anuncio y pueden cambiar.",
+    "sharedNote": "Alguien compartió esta configuración. Toca {simulate} para ver su puntuación.",
     "idolRoadMissingData": "{missing, select, idolRow {El simulador aún no tiene los criterios ni los turnos de esta etapa para esta idol, así que la puntuación puede diferir del juego.} other {El simulador aún no tiene los efectos de apoyo (応援効果) de esta etapa para P-idols de {effect, select, goodConditionTurns {Buen estado} concentration {Concentración} goodImpressionTurns {Buena impresión} motivation {Motivación} strength {Fuerza} fullPower {Máxima potencia} other {este tipo}}, así que la puntuación será más baja que en el juego.}}",
-    "enterPercents": "Como se desconoce cómo se calcula el multiplicador de puntuación, introduce directamente los multiplicadores (%).",
+    "enterPercents": "Introduce el bonus de puntuación en % (fórmula aún desconocida)",
     "linkContestNote": "Es posible que los concursos Link no se simulen con precisión. Aún no se ha implementado la eliminación de objetos P y cartas de habilidad duplicados entre ídolos. Quita los duplicados y añade las cartas predeterminadas manualmente en el editor de formación.",
     "custom": "Personalizada",
     "simulate": "Simular",
@@ -472,7 +488,11 @@
     "start": "Iniciar",
     "restart": "Reiniciar",
     "simulationFailed": "La simulación se ha detenido por un error. Vuelve a intentarlo o cambia la formación.",
-    "showSuggestions": "Mostrar la jugada del simulador"
+    "showSuggestions": "Mostrar la jugada del simulador",
+    "undo": "Deshacer",
+    "otherExam": "Otro examen",
+    "lesson": "Lección",
+    "lessonParams": "En una lección la puntuación no se multiplica por Vo/Da/Vi, así que aquí solo se usa la resistencia."
   },
   "StrategyPicker": {
     "auto": "Automática",
@@ -495,7 +515,9 @@
     "eventStageName": "{name} - Etapa {stage} - Ronda {round}",
     "idolRoadStageName": "Idol Road {name}",
     "custom": "Personalizada",
-    "activeSeason": "Temporada actual"
+    "activeSeason": "Temporada actual",
+    "otherExam": "Otro examen",
+    "lesson": "Lección"
   },
   "TurnOrder": {
     "label": "Orden de turnos (como en el juego)",
@@ -505,7 +527,55 @@
     "visual": "Visual",
     "vocalShort": "Vo",
     "danceShort": "Da",
-    "visualShort": "Vi"
+    "visualShort": "Vi",
+    "otherExamNote": "Para un examen que no está en la lista. Indica sus turnos como los muestra tu examen, luego sus ánimos (応援), e introduce tus porcentajes.",
+    "addTurn": "Añadir un turno",
+    "removeTurn": "Quitar el último turno",
+    "lessonNote": "Indica los turnos de la lección. Toca un turno para cambiar el tipo de toda la lección."
+  },
+  "StageCheers": {
+    "label": "Ánimos (応援, como en el juego)",
+    "examNote": "Estos son los ánimos con los que se registró este examen. Cambian en cada producción: introduce los que muestra la barra de turnos de tu examen.",
+    "none": "Sin ánimos.",
+    "turn": "Turno {turn}",
+    "turnLabel": "Ánimo {index}: turno",
+    "kindLabel": "Ánimo {index}: tipo",
+    "amountLabel": "Ánimo {index}: cantidad",
+    "minLabel": "Ánimo {index}: buena impresión necesaria",
+    "buffTurnsLabel": "Ánimo {index}: turnos",
+    "minPlaceholder": "0",
+    "minUnit": "o más:",
+    "turnsUnit": "turnos",
+    "genki": "Genki",
+    "stamina": "Resistencia",
+    "halfCost": "Turnos de coste a la mitad",
+    "scoreBuff": "Aumento de puntuación",
+    "goodImpression": "Buena impresión (si buena impresión ≥ ○)",
+    "score": "Puntuación",
+    "fullPower": "Carga de máxima potencia",
+    "goodCondition": "Turnos de buen estado",
+    "perfectCondition": "Turnos de estado perfecto",
+    "concentration": "Concentración",
+    "motivation": "Motivación",
+    "condLabel": "Ánimo {index}: condición",
+    "condMinLabel": "Ánimo {index}: valor necesario",
+    "condMinUnit": "o más:",
+    "condMinUnitTurns": "turnos o más:",
+    "condMinUnitValue": "o más:",
+    "remove": "Quitar ánimo {index}",
+    "add": "Añadir ánimo",
+    "reset": "Usar los ánimos del examen",
+    "cond": {
+      "always": "Siempre",
+      "preservationTimes": "Posturas de conservación",
+      "strengthTimes": "Posturas de fuerza",
+      "strength": "Si en fuerza",
+      "fullPowerTimes": "Posturas de máxima potencia",
+      "goodCondition": "Si en buen estado",
+      "goodConditionTurns": "Buen estado",
+      "concentration": "Concentración",
+      "genki": "Genki"
+    }
   },
   "StagePDrinks": {
     "label": "Bebidas P",
@@ -562,7 +632,6 @@
     "share": "Compartir",
     "openLoadouts": "Formaciones",
     "import": "Importar",
-    "copyFailed": "No se ha podido copiar la URL",
     "explore": "Explorar"
   },
   "LoadoutExplorerModal": {
@@ -581,8 +650,7 @@
     "phase": {
       "singles": "Probando {count} cambios sueltos…",
       "combos": "Probando {count} combinaciones de los mejores…",
-      "final": "Comprobando los {count} mejores con sorteos nuevos…",
-      "pairs": "Probando {count} pares…"
+      "final": "Comprobando los {count} mejores con sorteos nuevos…"
     },
     "failed": "La búsqueda se detuvo por un error.",
     "results": "Resultados",
@@ -593,19 +661,15 @@
     "notClear": "No claramente mejor",
     "apply": "Aplicar",
     "caveat": "Ordenado por el juego automático del simulador; tu juego puede ser distinto.",
-    "modeSwaps": "Cambios",
-    "modeMemories": "Mis memorias",
-    "pairsHelp": "El simulador prueba cada par de tus memorias guardadas del plan de esta fase en las dos casillas de memoria, y los compara con tu configuración con los mismos sorteos.",
-    "signIn": "Inicia sesión con Discord para usar tus memorias guardadas.",
-    "loadingMemories": "Cargando tus memorias…",
-    "pairsHint": "{memories} memorias guardadas, {pairs} pares para esta fase.",
-    "startPairs": "Probar {count} pares",
-    "noPairs": "No tienes dos memorias del plan de esta fase.",
-    "slot": "Memoria {number}",
     "addFromMemories": "Añadir cartas de mis memorias",
     "removeAll": "Quitar todo",
     "addPlanCards": "Añadir todas las cartas SSR y SR del plan",
-    "planHint": "Todas las cartas SSR y SR y los P-items del plan, mejorados y sin personalización, incluidos los que quizá no tengas."
+    "planHint": "Todas las cartas SSR y SR y los P-items del plan, mejorados y sin personalización, incluidos los que quizá no tengas.",
+    "compose": "Fusión de memorias (メモリー合成)",
+    "composeHint": "Elige la memoria destino (合成先): el simulador prueba cada cambio de una de sus cartas de habilidad por un candidato (候補). La otra memoria y los P-items quedan bloqueados. Una carta personalizada no se puede cambiar, y una carta personalizada de la memoria material no es candidata. Toca de nuevo la memoria elegida para volver.",
+    "composeTarget": "Destino",
+    "composeMemory": "Memoria {number}",
+    "composeCandidateHint": "Añade las cartas de habilidad de la memoria que usarás como material, sin personalización."
   },
   "SimulatorLoadoutImporterModal": {
     "title": "Importar formación desde captura",
@@ -619,7 +683,8 @@
     "matchingStages": "Etapas coincidentes",
     "pickStage": "Se ha seleccionado la mejor coincidencia. Elige otra si no es correcta.",
     "noStage": "Ninguna etapa coincide con los multiplicadores por tipo de la captura, así que no se han cambiado la etapa ni la bonificación de apoyo.",
-    "noIdolRoadStage": "La STAGE{stage} del Idol Road de esta idol aún no está en el simulador, así que no se ha cambiado la etapa. Los parámetros cargados son los porcentajes de la pantalla, que solo sirven para una etapa del Idol Road."
+    "noIdolRoadStage": "La STAGE{stage} del Idol Road de esta idol aún no está en el simulador, así que no se ha cambiado la etapa. Los parámetros cargados son los porcentajes de la pantalla, que solo sirven para una etapa del Idol Road.",
+    "guessedCustomizations": "La personalización de algunas cartas se ve igual en la captura, así que se ha adivinado. Revísalas en el equipo: {cards}"
   },
   "ShareModal": {
     "title": "Compartir",
@@ -669,7 +734,18 @@
     "optimizeNeedsSimulation": "Simula primero la formación actual",
     "staleResults": "Estos resultados son de una formación anterior",
     "rehearsal": "Ensayo",
-    "shareRun": "Compartir"
+    "shareRun": "Compartir",
+    "targetScore": "Puntuación objetivo",
+    "targetChance": "El {chance} de las simulaciones la alcanza ({reached}/{runs})",
+    "targetHint": "Introduce una puntuación para ver con qué frecuencia se alcanza",
+    "lesson_clear": "CLEAR",
+    "lesson_perfect": "PERFECT",
+    "lessonChance": "{chance} ({reached}/{runs})",
+    "lessonTurns": "Turnos",
+    "lessonTurnsValue": "{turns} de {count} de media",
+    "lessonGain": "Subida de parámetro",
+    "lessonGainValue": "+{gain} de media (puntuación + {percent}%)",
+    "lessonHint": "Introduce CLEAR y PERFECT de la lección para ver con qué frecuencia se alcanzan."
   },
   "CompareTab": {
     "saved": "Guardadas",
@@ -720,7 +796,8 @@
     "listOnStage": "Mostrar en la página de la etapa",
     "unlistFromStage": "Ocultar de la página de la etapa",
     "listed": "Visible",
-    "listFailed": "No se ha podido cambiar dónde se muestra"
+    "listFailed": "No se ha podido cambiar dónde se muestra",
+    "reachTitle": "Parte de las simulaciones que alcanzan la puntuación objetivo {target}"
   },
   "SharedRun": {
     "untitled": "Simulación compartida",
@@ -826,7 +903,9 @@
     "card": "Carta / objeto",
     "uses": "Usos",
     "usePct": "% de uso",
-    "score": "Puntuación"
+    "score": "Puntuación",
+    "whenUsed": "Al usarla",
+    "whenUsedNote": "Partidas que la usaron frente a las que no: cuánto más alta es su puntuación media. Esas partidas pueden diferir en otras cosas, así que tómalo como una pista, no como la causa."
   },
   "SimulatorResultGraphs": {
     "score": "Puntuación"
@@ -939,6 +1018,8 @@
     "selectCardsToMoveToHand": "Selecciona {num} {num, plural, =1 {carta} other {cartas}} para mover a la mano",
     "selectCardsToMoveToTopOfDeck": "Selecciona {num} {num, plural, =1 {carta} other {cartas}} para mover a la parte superior del mazo",
     "selectCardsToGrow": "Selecciona {num} {num, plural, =1 {carta} other {cartas}} para hacer crecer",
+    "selectRandomCard": "Selecciona la carta que eligió el juego (ninguna: al azar)",
+    "selectAddedCard": "Selecciona la carta que añadió el juego (en blanco: al azar)",
     "confirm": "Confirmar",
     "simulatorPick": "Jugada del simulador: {name}, puntuación esperada {score}",
     "setHand": "Igualar la mano del juego",
@@ -1087,7 +1168,21 @@
     "metaDescription": "{name} en la referencia de {category}",
     "back": "Volver a {category}",
     "open": "Abrir página",
-    "customizations": "Personalizaciones"
+    "customizations": "Personalizaciones",
+    "usedWith": "Se usa con"
+  },
+  "PIdolPage": {
+    "category": "Ídolos P",
+    "back": "Colección de ídolos P",
+    "simulate": "Abrir en el simulador con su carta de habilidad y objeto P propios",
+    "skillCards": "Carta de habilidad propia",
+    "pItems": "Objeto P propio",
+    "idolRoad": "Etapas de Idol Road",
+    "top100": "Top 100 de H.I.F",
+    "top100Link": "Lo que usan los 100 mejores de {idol}",
+    "others": "Otros ídolos P de {idol}",
+    "metaDescription": "{name}: ídolo P {rarity} de {plan}. {effect}. Su carta de habilidad y objeto P propios, sus etapas de Idol Road y otros ídolos P.",
+    "mostUsed": "Lo más usado con este P-idol"
   },
   "StagePage": {
     "turnsTotal": "{n} turnos",
@@ -1106,19 +1201,23 @@
     "metaDescription": "{name} ({type}): criterios Vo {vocal}% Da {dance}% Vi {visual}%, {turns} turnos. Ábrela en el simulador o compara las partidas compartidas de otros jugadores.",
     "topRuns": "Mejores partidas compartidas",
     "topRunsPerPIdol": "Mejores simulaciones compartidas por P-idol",
-    "perPIdolNote": "Idol Road se clasifica por P-idol, así que cada P-idol tiene su propia tabla.",
     "seeBoard": "Ver la tabla de este P-idol",
     "noRuns": "Nadie ha compartido aún una partida de esta etapa. Ábrela en el simulador y comparte la tuya.",
     "rehearsalGap": "{count} ensayos compartidos por {sources} jugadores en los últimos {days} días. Diferencia mediana entre la media del simulador y la del juego: {gap}.",
     "stageTexts": "Efectos de apoyo y problemas",
-    "stageTextsNote": "Los efectos de cada efecto recomendado, tal como los escribe el juego.",
     "recommendedEffect": "Efecto recomendado: {effect, select, goodConditionTurns {Buen estado} concentration {Concentración} goodImpressionTurns {Buena impresión} motivation {Motivación} strength {Fuerza} fullPower {Máxima potencia} other {{effect}}}",
     "turnN": "Turno {n}",
     "support": "Apoyo",
     "trouble": "Problema",
-    "pItem": "Objeto P"
+    "pItem": "Objeto P",
+    "stagePItem": "Objeto P de la etapa",
+    "mostUsed": "Lo más usado en las partidas compartidas",
+    "examNote": "El orden de los turnos y los 応援 cambian en cada producción: estos son los que se registraron al jugar este examen. En el simulador puedes introducir los que muestra tu propio examen.",
+    "examNoCheers": "Sin 応援 cuando se registró este examen.",
+    "examMetaDescription": "{name} ({type}): {turns} turnos, Vo {vocal} Da {dance} Vi {visual}, y sus 応援 por turno. Ábrelo en el simulador."
   },
   "IdolRoadStageLines": {
+    "contestTitle": "Objeto P de esta etapa",
     "title": "Efectos de apoyo y problemas de esta P-idol ({effect, select, goodConditionTurns {Buen estado} concentration {Concentración} goodImpressionTurns {Buena impresión} motivation {Motivación} strength {Fuerza} fullPower {Máxima potencia} other {{effect}}})",
     "turnN": "Turno {n}",
     "support": "Apoyo",
@@ -1204,9 +1303,38 @@
     "send": "Enviar",
     "thanks": "¡Gracias! Lo hemos recibido.",
     "close": "Cerrar",
-    "signInHelp": "Inicia sesión con Discord para enviar comentarios, así podemos darte crédito y evitar el spam.",
     "signIn": "Iniciar sesión con Discord",
     "wait": "Enviaste comentarios hace un momento. Podrás enviar más en {minutes, plural, one {# minuto} other {# minutos}}.",
-    "failed": "No se pudo enviar. Inténtalo de nuevo."
+    "failed": "No se pudo enviar. Inténtalo de nuevo.",
+    "attachedAnonymous": "Se envía con la dirección de esta página, sin tu nombre.",
+    "attachedLoadoutAnonymous": "Se envía con la dirección de esta página y tu configuración, sin tu nombre.",
+    "creditHelp": "¿Quieres aparecer en los créditos o recibir respuesta? Inicia sesión primero.",
+    "full": "Hoy hemos recibido muchos comentarios de usuarios sin sesión. Inicia sesión para enviar el tuyo o inténtalo mañana."
+  },
+  "StageUsage": {
+    "note": "De la mejor partida publicada de cada uno de {runs} jugadores. Las cartas y el P-ítem propios de un P-idol vienen con él, así que no se muestran.",
+    "pIdolNote": "De la partida compartida más reciente con este P-idol de cada uno de {runs} jugadores, en cualquier escenario. Sus propias cartas y su P-item vienen con él, así que no se listan.",
+    "pIdols": "P-idols",
+    "skillCards": "Cartas de habilidad",
+    "pItems": "P-ítems",
+    "count": "{count} / {runs}",
+    "entityNote": "Lo usan {runs} de los {total} jugadores de las partidas publicadas más recientes, contando su forma +. Abajo, dónde lo usó cada uno por última vez.",
+    "stages": "Etapas"
+  },
+  "WhatsNew": {
+    "title": "Novedades",
+    "intro": "Lo añadido a Gakumas Tools cada día, de lo más nuevo a lo más antiguo. Las cartas e ídolos P anunciados se añaden al anunciarse, así que su día puede ser anterior a su llegada al juego.",
+    "justAdded": "Recién añadido",
+    "newer": "Más recientes",
+    "older": "Más antiguos",
+    "pageOf": "Página {page} de {pages}",
+    "pages": "Páginas",
+    "firstDay": "Todo lo que ya estaba en el juego cuando empieza el historial de datos del sitio aparece en su primer día."
+  },
+  "StageLesson": {
+    "clearScore": "CLEAR",
+    "perfectScore": "PERFECT",
+    "bonusPercent": "Bonus de parámetro (%)",
+    "note": "Introduce CLEAR y PERFECT como los muestra la lección (deja PERFECT vacío si no aparece); la lección termina en cuanto alcanza el último, aunque queden turnos. El bonus de parámetro es el % de ese parámetro en la pantalla de producción."
   }
 }

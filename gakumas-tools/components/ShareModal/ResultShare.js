@@ -1,5 +1,5 @@
 "use client";
-import { useContext, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { signIn, useSession } from "next-auth/react";
 import { FaXTwitter } from "react-icons/fa6";
@@ -9,6 +9,8 @@ import Input from "@/components/Input";
 import ModalContext from "@/contexts/ModalContext";
 import { Link } from "@/i18n/routing";
 import { MAX_NAME_LENGTH } from "@/utils/apiValidation";
+import { countUse } from "@/utils/countUse";
+import { keepPendingShare, shareReturnUrl } from "@/utils/pendingListing";
 import { sharedRunUrl } from "@/utils/sharedRunUrl";
 import LinkRow, { tweet } from "./LinkRow";
 import styles from "./ShareModal.module.scss";
@@ -16,6 +18,8 @@ import styles from "./ShareModal.module.scss";
 // The result's part of Share: saves the run, makes its link and, if the box
 // stays ticked, lists it on the stage's shared runs. The simulator's
 // functions come in as props, since the modal is drawn outside its providers.
+// Signing in leaves the page, so the run is kept for the tab first and the
+// simulator opens Share again with it on the way back (share=1).
 export default function ResultShare({
   run,
   listable,
@@ -32,6 +36,16 @@ export default function ResultShare({
   const [step, setStep] = useState("form");
   const [shared, setShared] = useState(null);
 
+  // Whether the player saw the result's part signed in (the form) or signed
+  // out (the sign-in wall), so the counts say which step loses those who
+  // open Share with a result but never make its link.
+  useEffect(() => {
+    if (status == "loading") return;
+    countUse(
+      status == "authenticated" ? "shareResultShown" : "shareResultSignedOut",
+    );
+  }, [status]);
+
   async function share() {
     if (step == "busy") return;
     setStep("busy");
@@ -42,6 +56,7 @@ export default function ResultShare({
           ? await listRun(run, trimmed)
           : await shareSaved(await saveRun(run, trimmed));
       setShared({ url: sharedRunUrl(id), listed: listable && list });
+      countUse("shareResultMade");
       setStep("done");
     } catch (err) {
       console.error(err);
@@ -56,7 +71,20 @@ export default function ResultShare({
     content = (
       <>
         <p className={styles.help}>{t("signInToShareResult")}</p>
-        <Button fill onClick={() => signIn("discord")}>
+        <Button
+          fill
+          onClick={() => {
+            countUse("shareResultSignIn");
+            keepPendingShare(
+              window.sessionStorage,
+              run,
+              run.loadout?.stageId,
+            );
+            signIn("discord", {
+              callbackUrl: shareReturnUrl(window.location.href),
+            });
+          }}
+        >
           {t("signIn")}
         </Button>
       </>

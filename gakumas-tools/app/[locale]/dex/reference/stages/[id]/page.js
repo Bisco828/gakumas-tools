@@ -1,16 +1,27 @@
-import { IdolRoad } from "gakumas-data";
+import { IdolRoad, Stages } from "gakumas-data";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { FaChevronLeft } from "react-icons/fa6";
 import Button from "@/components/Button";
 import Image from "@/components/Image";
 import SharedRunsList from "@/components/SharedRunsList";
+import StageUsage from "@/components/StageUsage";
 import { Link } from "@/i18n/routing";
-import { generateMetadataForStage } from "@/utils/metadata";
+import { getReferenceExam } from "@/utils/examReference";
+import {
+  generateMetadataForExam,
+  generateMetadataForStage,
+} from "@/utils/metadata";
 import { connect } from "@/utils/mongodb";
 import { withOpeners } from "@/utils/shareOpens";
+import { FROM_DEX } from "@/utils/shareUse";
 import { runPIdolId } from "@/utils/runStats";
-import { STAGE_RUNS_MAX, listStageRuns } from "@/utils/sharedRuns";
+import {
+  STAGE_RUNS_MAX,
+  listBestRunPerAccount,
+  listStageRuns,
+} from "@/utils/sharedRuns";
+import { getReferencePIdol, pIdolPath } from "@/utils/pIdolReference";
 import { pIdolLabel } from "@/utils/simulationRun";
 import { getReferenceStage, stageTurns } from "@/utils/stageReference";
 import {
@@ -19,9 +30,11 @@ import {
   stageRehearsalGap,
 } from "@/utils/stageRehearsals";
 import { stageSeason } from "@/utils/stageListing";
+import { tallyStageUsage } from "@/utils/stageUsage";
 import { formatStageName } from "@/utils/stages";
 import CriteriaBar from "../CriteriaBar";
 import styles from "../page.module.scss";
+import ExamView from "./ExamView";
 
 const PARAMS = ["vocal", "dance", "visual"];
 // How many of the stage's best shared runs its page shows.
@@ -80,6 +93,20 @@ async function topBoards(stageId) {
   }
 }
 
+// What the stage's listed runs use, from each player's best run, or null when
+// too few players have listed one.
+async function stageUsage(stageId) {
+  try {
+    const { db } = await connect();
+    return tallyStageUsage(
+      await listBestRunPerAccount(db, stageId, STAGE_RUNS_MAX),
+    );
+  } catch (e) {
+    console.error(e);
+    return null;
+  }
+}
+
 // The deployed commit stands for the engine version, as for listed runs.
 const ENGINE_VERSION = process.env.RENDER_GIT_COMMIT || null;
 
@@ -110,6 +137,8 @@ const percent = (v) => `${Math.round((Number(v) || 0) * 1000) / 10}%`;
 
 export async function generateMetadata({ params }) {
   const { locale, id } = await params;
+  const exam = getReferenceExam(id);
+  if (exam) return await generateMetadataForExam(exam, locale);
   const stage = getReferenceStage(id);
   if (!stage) notFound();
   return await generateMetadataForStage(stage, locale);
@@ -118,6 +147,9 @@ export async function generateMetadata({ params }) {
 export default async function StagePage({ params }) {
   const { locale, id } = await params;
   setRequestLocale(locale);
+
+  const exam = getReferenceExam(id);
+  if (exam) return <ExamView exam={exam} locale={locale} />;
 
   const stage = getReferenceStage(id);
   if (!stage) notFound();
@@ -129,12 +161,16 @@ export default async function StagePage({ params }) {
   const tPage = await getTranslations({ locale, namespace: "EntityPage" });
   const { counts, total } = stageTurns(stage);
   const idolRoad = stage.type == "idolRoad";
-  const [runs, gap] = await Promise.all([
+  const [runs, gap, usage] = await Promise.all([
     idolRoad ? topBoards(Number(stage.id)) : topRuns(Number(stage.id)),
     rehearsalGap(Number(stage.id)),
+    stageUsage(Number(stage.id)),
   ]);
   // The 応援/トラブル lines stay in the game's own wording in every locale.
   const stageTexts = idolRoad ? IdolRoad.getStageTexts(Number(stage.id)) : [];
+  // A contest stage's P-item, as the game shows it, when it was read.
+  const contestTexts =
+    stage.type == "contest" ? Stages.getTexts(Number(stage.id)) : [];
 
   return (
     <article className={styles.page}>
@@ -216,7 +252,6 @@ export default async function StagePage({ params }) {
       {stageTexts.length > 0 && (
         <section className={styles.section}>
           <h2>{t("stageTexts")}</h2>
-          <p className={styles.note}>{t("stageTextsNote")}</p>
           {stageTexts.map(({ recommendedEffect, lines }) => (
             <div key={recommendedEffect} className={styles.branch}>
               <h3>
@@ -255,8 +290,31 @@ export default async function StagePage({ params }) {
         </section>
       )}
 
+      {contestTexts.length > 0 && (
+        <section className={styles.section}>
+          <h2>{t("stagePItem")}</h2>
+          <ul className={`${styles.list} ${styles.effectLines}`}>
+            {contestTexts.map((line, i) => (
+              <li key={i} className={styles.effectLine}>
+                <span lang="ja" className={styles.effectText}>
+                  <strong>{line.text.split("\n")[0]}</strong>
+                  <span className={styles.pItemText}>
+                    {line.text.split("\n").slice(1).join("\n")}
+                  </span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <div className={styles.links}>
-        <Button style="primary" href={`/simulator?stage=${stage.id}`}>
+        <Button
+          style="primary"
+          href={`/simulator?stage=${stage.id}&from=${FROM_DEX}`}
+          locale={locale}
+          reload
+        >
           {t("openSimulator")}
         </Button>
         <Button href={`/shared?stage=${stage.id}&sort=top`}>
@@ -271,15 +329,18 @@ export default async function StagePage({ params }) {
 
       <section className={styles.section}>
         <h2>{idolRoad ? t("topRunsPerPIdol") : t("topRuns")}</h2>
-        {idolRoad && runs.length > 0 && (
-          <p className={styles.note}>{t("perPIdolNote")}</p>
-        )}
         {!runs.length ? (
           <p className={styles.note}>{t("noRuns")}</p>
         ) : idolRoad ? (
           runs.map(({ pIdolId, runs: boardRuns }) => (
             <div key={pIdolId} className={styles.branch}>
-              <h3>{pIdolLabel(pIdolId)}</h3>
+              <h3>
+                {getReferencePIdol(pIdolId) ? (
+                  <Link href={pIdolPath(pIdolId)}>{pIdolLabel(pIdolId)}</Link>
+                ) : (
+                  pIdolLabel(pIdolId)
+                )}
+              </h3>
               <SharedRunsList
                 runs={boardRuns}
                 stageId={Number(stage.id)}
@@ -304,6 +365,13 @@ export default async function StagePage({ params }) {
           <SharedRunsList runs={runs} stageId={Number(stage.id)} ranked />
         )}
       </section>
+
+      {usage && (
+        <section className={styles.section}>
+          <h2>{t("mostUsed")}</h2>
+          <StageUsage usage={usage} />
+        </section>
+      )}
     </article>
   );
 }

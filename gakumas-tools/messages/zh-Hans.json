@@ -69,6 +69,10 @@
     "events": {
       "title": "活动",
       "description": "我们自己的关卡，所有人抽牌相同，每周排行"
+    },
+    "whatsNew": {
+      "title": "新增内容",
+      "description": "按日期查看本站新增的技能卡、P 道具、P 偶像与舞台"
     }
   },
   "NavbarMenu": {
@@ -87,7 +91,9 @@
   "Welcome": {
     "title": "学园偶像大师工具站",
     "introduction": "一个为学园偶像大师而生的工具站。本站有计算目标评级所需得分、回忆卡生成概率计算、查看P道具与技能卡信息、导入和搜索回忆卡、竞技场编成与打分模拟等功能",
-    "disclaimer": "本站为非官方粉丝站点，与《学园偶像大师》的开发运营方无关。"
+    "disclaimer": "本站为非官方粉丝站点，与《学园偶像大师》的开发运营方无关。",
+    "newest": "最新P偶像",
+    "season": "竞赛 第{season}赛季"
   },
   "Calculator": {
     "scenarios": {
@@ -212,6 +218,10 @@
       "hifTop100": {
         "title": "H.I.F 前100名",
         "description": "按偶像查看P排行榜前100名在 H.I.F 本战中使用的内容"
+      },
+      "whatsNew": {
+        "title": "新增内容",
+        "description": "按日期查看本站新增的技能卡、P 道具、P 偶像与舞台"
       }
     }
   },
@@ -446,7 +456,7 @@
   },
   "MemoryImporterModal": {
     "importMemories": "从截图中导入回忆卡",
-    "instructions": "<p>>每张截图中必须清晰显示总合力、属性、P 物品和技能卡图标。</p><p>记忆卡导入耗时取决于导入数量及设备处理器性能与内存容量，可能需要数秒至数分钟。单次导入过多记忆卡可能导致浏览器崩溃，建议每批次最多导入50张记忆卡。不建议在移动端使用。</p><p> 部分记忆卡可能解析失败，需导入后手动修复，此类条目将在名称中标记为 \"(FIXME)\" </p>",
+    "instructions": "<p>每张截图中必须清晰显示总合力、属性、P 物品和技能卡图标。</p><p>记忆卡导入耗时取决于导入数量及设备处理器性能与内存容量，可能需要数秒至数分钟。单次导入过多记忆卡可能导致浏览器崩溃，建议每批次最多导入50张记忆卡。不建议在移动端使用。</p><p> 部分记忆卡可能解析失败，需导入后手动修复，此类条目将在名称中标记为 \"(FIXME)\" </p>",
     "progress": "进度: {progress}/{total}",
     "preparing": "正在准备识别…（首次使用需下载数MB）",
     "saving": "保存中…",
@@ -455,14 +465,17 @@
     "selectScreenshots": "选择截图",
     "dropHint": "点击选择，或将截图拖放到此处",
     "covered": "被菜单栏遮住的技能卡留空了，请手动选择：",
-    "coveredSlots": "{name}：第{slots}张"
+    "coveredSlots": "{name}：第{slots}张",
+    "guessed": "部分技能卡的自定义在截图中无法区分，已按推测读取。请确认："
   },
   "Simulator": {
     "supportBonus": "支援加成 %",
     "multiplierNote": "※ 分数倍数对超过2400的属性不准确。",
     "previewNote": "※ 竞技场预览仅基于已公布的 P 道具和评审标准，回合类型尚未确定。",
+    "entityPreviewNote": "※ 尚未在游戏中确认：{names}。效果基于公告内容，可能会有变化。",
+    "sharedNote": "这是他人分享的配置。点击「{simulate}」查看得分。",
     "idolRoadMissingData": "{missing, select, idolRow {模拟器还没有该关卡中这位偶像的审查基准和回合数，分数可能与游戏不同。} other {模拟器还没有该关卡推荐效果「{effect, select, goodConditionTurns {好调} concentration {集中} goodImpressionTurns {好印象} motivation {干劲} strength {强气} fullPower {全力} other {该P偶像}}」的应援效果（応援効果），分数会低于游戏。}}",
-    "enterPercents": "由于分数倍数的计算方式未知，请直接输入倍数（%）。",
+    "enterPercents": "请输入分数加成%（计算方式未知）",
     "linkContestNote": "Link Contest 的行为模拟可能不准确。尚未实现不同偶像间 P 道具和技能卡的去重。请在配置编辑器中手动去重并添加基本卡组。",
     "custom": "自定义",
     "simulate": "模拟",
@@ -472,7 +485,11 @@
     "start": "开始",
     "restart": "重新开始",
     "simulationFailed": "模拟过程中出错。请重试或修改编组。",
-    "showSuggestions": "显示模拟器推荐"
+    "showSuggestions": "显示模拟器推荐",
+    "undo": "撤销",
+    "otherExam": "其他考试",
+    "lesson": "课程",
+    "lessonParams": "课程得分不受Vo/Da/Vi倍率影响，这里只使用体力。"
   },
   "StrategyPicker": {
     "auto": "自动",
@@ -483,9 +500,9 @@
   },
   "StageSelectModal": {
     "contest": "竞技场",
-    "linkContest": "Link Contest",
+    "linkContest": "联动竞技场",
     "event": "活动",
-    "idolRoad": "Idol Road",
+    "idolRoad": "偶像之路",
     "produceExam": "培育考试",
     "idolRoadNone": "这位偶像之路还没有关卡。",
     "custom": "自定义"
@@ -493,9 +510,11 @@
   "StageSummary": {
     "contestStageName": "第 {season} 赛季 - 第 {stage} 舞台",
     "eventStageName": "{name} - 第 {stage} 舞台 - {round} 回合",
-    "idolRoadStageName": "Idol Road {name}",
+    "idolRoadStageName": "偶像之路 {name}",
     "custom": "自定义",
-    "activeSeason": "当前赛季"
+    "activeSeason": "当前赛季",
+    "otherExam": "其他考试",
+    "lesson": "课程"
   },
   "TurnOrder": {
     "label": "回合顺序（按游戏内显示）",
@@ -505,7 +524,55 @@
     "visual": "形象",
     "vocalShort": "Vo",
     "danceShort": "Da",
-    "visualShort": "Vi"
+    "visualShort": "Vi",
+    "otherExamNote": "用于列表中没有的考试。请按考试画面输入回合和应援（応援），再输入百分比。",
+    "addTurn": "添加回合",
+    "removeTurn": "删除最后一回合",
+    "lessonNote": "设置课程的回合数。点击任一回合可切换整个课程的类型。"
+  },
+  "StageCheers": {
+    "label": "应援（按游戏内显示）",
+    "examNote": "这是记录本考试时的应援。应援每次培育都会变化，请输入考试回合栏中显示的应援。",
+    "none": "无应援",
+    "turn": "第{turn}回合",
+    "turnLabel": "应援{index}：回合",
+    "kindLabel": "应援{index}：种类",
+    "amountLabel": "应援{index}：数值",
+    "minLabel": "应援{index}：所需好印象",
+    "buffTurnsLabel": "应援{index}：回合数",
+    "minPlaceholder": "0",
+    "minUnit": "以上时",
+    "turnsUnit": "回合",
+    "genki": "元气",
+    "stamina": "体力",
+    "halfCost": "体力消耗减半",
+    "scoreBuff": "得分提升量增加",
+    "goodImpression": "好印象（好印象○以上时）",
+    "score": "分数",
+    "fullPower": "全力值",
+    "goodCondition": "好调（回合）",
+    "perfectCondition": "绝好调（回合）",
+    "concentration": "集中",
+    "motivation": "干劲",
+    "condLabel": "应援{index}：条件",
+    "condMinLabel": "应援{index}：所需数值",
+    "condMinUnit": "次以上时",
+    "condMinUnitTurns": "回合以上时",
+    "condMinUnitValue": "以上时",
+    "remove": "删除应援{index}",
+    "add": "添加应援",
+    "reset": "恢复考试的应援",
+    "cond": {
+      "always": "无条件",
+      "preservationTimes": "温存次数",
+      "strengthTimes": "强气次数",
+      "strength": "强气时",
+      "fullPowerTimes": "全力次数",
+      "goodCondition": "好调时",
+      "goodConditionTurns": "好调",
+      "concentration": "集中",
+      "genki": "元气"
+    }
   },
   "StagePDrinks": {
     "label": "P 饮料",
@@ -562,7 +629,6 @@
     "share": "分享",
     "openLoadouts": "编组",
     "import": "导入",
-    "copyFailed": "无法复制 URL",
     "explore": "探索"
   },
   "LoadoutExplorerModal": {
@@ -581,8 +647,7 @@
     "phase": {
       "singles": "正在尝试 {count} 种单项替换…",
       "combos": "正在尝试 {count} 种最佳组合…",
-      "final": "正在用新的随机数确认前 {count} 名…",
-      "pairs": "正在尝试 {count} 种组合…"
+      "final": "正在用新的随机数确认前 {count} 名…"
     },
     "failed": "探索因错误而停止。",
     "results": "结果",
@@ -593,19 +658,15 @@
     "notClear": "未明显更好",
     "apply": "应用",
     "caveat": "按模拟器自动游玩排名；你的实际游玩可能不同。",
-    "modeSwaps": "替换",
-    "modeMemories": "我的回忆卡",
-    "pairsHelp": "模拟器会把你保存的、符合本关培育方针的回忆卡两两放进两个回忆卡位置逐一尝试，并在相同的随机数下与当前编成比较排名。",
-    "signIn": "登入 Discord 即可使用你保存的回忆卡。",
-    "loadingMemories": "正在读取回忆卡…",
-    "pairsHint": "已保存 {memories} 张回忆卡，本关共 {pairs} 种组合。",
-    "startPairs": "尝试 {count} 种组合",
-    "noPairs": "没有两张符合本关培育方针的回忆卡。",
-    "slot": "回忆卡 {number}",
     "addFromMemories": "添加我的回忆卡中的卡",
     "removeAll": "全部移除",
     "addPlanCards": "添加该培育方针的所有SSR和SR卡",
-    "planHint": "已添加该培育方针的所有SSR和SR卡及P道具(强化后、无自定义),包括你可能没有的。"
+    "planHint": "已添加该培育方针的所有SSR和SR卡及P道具(强化后、无自定义),包括你可能没有的。",
+    "compose": "回忆合成（メモリー合成）",
+    "composeHint": "选择合成目标回忆（合成先）后，模拟器会尝试把其中1张技能卡换成1张候补（候補）的所有组合。另一份回忆和P道具会被锁定。自定义过的技能卡不能被替换，素材回忆中自定义过的技能卡也不会成为候补。再次点击所选回忆即可恢复。",
+    "composeTarget": "合成目标",
+    "composeMemory": "回忆卡 {number}",
+    "composeCandidateHint": "请添加作为素材的回忆中的技能卡（不含自定义）。"
   },
   "SimulatorLoadoutImporterModal": {
     "title": "从截图导入编组",
@@ -619,7 +680,8 @@
     "matchingStages": "匹配的关卡",
     "pickStage": "已选中最匹配的关卡，如有误请重新选择。",
     "noStage": "没有关卡与截图中的类型倍率一致，因此关卡和支援加成保持不变。",
-    "noIdolRoadStage": "该偶像的偶像之路 STAGE{stage} 尚未加入模拟器，因此关卡保持不变。读取的参数是画面上的百分比数值，仅适用于偶像之路关卡。"
+    "noIdolRoadStage": "该偶像的偶像之路 STAGE{stage} 尚未加入模拟器，因此关卡保持不变。读取的参数是画面上的百分比数值，仅适用于偶像之路关卡。",
+    "guessedCustomizations": "部分技能卡的自定义在截图中无法区分，已按推测读取。请在编成中确认：{cards}"
   },
   "ShareModal": {
     "title": "分享",
@@ -669,7 +731,18 @@
     "optimizeNeedsSimulation": "请先模拟当前编成",
     "staleResults": "这些结果来自修改前的编成",
     "rehearsal": "排练",
-    "shareRun": "分享"
+    "shareRun": "分享",
+    "targetScore": "目标分数",
+    "targetChance": "{chance}的模拟达到目标（{reached}/{runs}）",
+    "targetHint": "输入分数以查看达到的概率",
+    "lesson_clear": "CLEAR",
+    "lesson_perfect": "PERFECT",
+    "lessonChance": "{chance} ({reached}/{runs})",
+    "lessonTurns": "回合",
+    "lessonTurnsValue": "平均 {turns} / {count}",
+    "lessonGain": "属性提升",
+    "lessonGainValue": "平均 +{gain}（得分 + {percent}%）",
+    "lessonHint": "输入CLEAR和PERFECT后显示达到的比例。"
   },
   "CompareTab": {
     "saved": "已保存",
@@ -720,7 +793,8 @@
     "listOnStage": "在舞台页面展示",
     "unlistFromStage": "从舞台页面移除",
     "listed": "展示中",
-    "listFailed": "无法更改展示设置"
+    "listFailed": "无法更改展示设置",
+    "reachTitle": "达到目标分数{target}的模拟比例"
   },
   "SharedRun": {
     "untitled": "分享的编组",
@@ -826,7 +900,9 @@
     "card": "项目",
     "uses": "使用",
     "usePct": "使用率",
-    "score": "分数"
+    "score": "分数",
+    "whenUsed": "使用时",
+    "whenUsedNote": "使用了该卡的轮次与未使用的轮次的平均分差。使用它的轮次在其他方面也可能不同，请仅作参考。"
   },
   "SimulatorResultGraphs": {
     "score": "分数"
@@ -890,7 +966,7 @@
     "scoreDebuff": "分数上升量减小",
     "goodImpressionTurnsBuff": "好印象上升量增加",
     "goodImpressionTurnsEffectBuff": "好印象强化",
-    "goodImpressionTurnsTimesBuff": "Good impression effect times",
+    "goodImpressionTurnsTimesBuff": "好印象追加发动",
     "motivationBuff": "干劲上升量增加",
     "motivationAdditionBuff": "干劲上升量追加",
     "goodConditionTurnsBuff": "好调上升量增加",
@@ -939,6 +1015,8 @@
     "selectCardsToMoveToHand": "选择 {num} 张卡片",
     "selectCardsToMoveToTopOfDeck": "选择 {num} 张移到牌库顶端的卡片",
     "selectCardsToGrow": "选择 {num} 张卡片进行成长",
+    "selectRandomCard": "选择游戏中选中的卡片（不选则随机）",
+    "selectAddedCard": "选择游戏中加入的卡片（空白则随机）",
     "confirm": "确认",
     "simulatorPick": "推荐：{name}（预期分数 {score}）",
     "setHand": "将手牌设为游戏中的手牌",
@@ -1087,7 +1165,21 @@
     "metaDescription": "{category}图鉴中的{name}",
     "back": "全部{category}",
     "open": "打开页面",
-    "customizations": "自定义"
+    "customizations": "自定义",
+    "usedWith": "搭配使用"
+  },
+  "PIdolPage": {
+    "category": "P 偶像",
+    "back": "全部P 偶像",
+    "simulate": "用专属技能卡和专属P 道具打开模拟器",
+    "skillCards": "专属技能卡",
+    "pItems": "专属P 道具",
+    "idolRoad": "Idol Road 舞台",
+    "top100": "H.I.F 前100名",
+    "top100Link": "{idol} H.I.F 前100名的配置",
+    "others": "{idol}的其他P 偶像",
+    "metaDescription": "{name}：{rarity} {plan} P 偶像。{effect}。专属技能卡与P 道具、Idol Road 舞台及其他P 偶像。",
+    "mostUsed": "这个P偶像最常搭配的"
   },
   "StagePage": {
     "turnsTotal": "{n} 回合",
@@ -1106,19 +1198,23 @@
     "metaDescription": "{name}（{type}）：审查基准 Vo {vocal}% Da {dance}% Vi {visual}%，{turns} 回合。可在模拟器中打开，或与其他玩家的共享记录比较。",
     "topRuns": "排名靠前的共享记录",
     "topRunsPerPIdol": "各P偶像的高分分享记录",
-    "perPIdolNote": "Idol Road 按P偶像分别排名，因此每位P偶像各有一个榜单。",
     "seeBoard": "查看该P偶像的榜单",
     "noRuns": "该舞台还没有共享记录。在模拟器中打开它，分享你的记录吧。",
     "rehearsalGap": "过去{days}天内{sources}名玩家共享了{count}次排练。模拟器平均分与游戏的差距（中位数）：{gap}",
     "stageTexts": "应援・麻烦",
-    "stageTextsNote": "按推荐效果列出，保留游戏内的原文。",
     "recommendedEffect": "推荐效果：{effect, select, goodConditionTurns {好调} concentration {集中} goodImpressionTurns {好印象} motivation {干劲} strength {强气} fullPower {全力} other {{effect}}}",
     "turnN": "第{n}回合",
     "support": "应援",
     "trouble": "麻烦",
-    "pItem": "P 道具"
+    "pItem": "P 道具",
+    "stagePItem": "关卡P道具",
+    "mostUsed": "共享记录中最常用的",
+    "examNote": "回合顺序和应援每次培育都会变化：这里是记录这场考试时的内容。在模拟器中可以输入你自己考试显示的应援。",
+    "examNoCheers": "记录这场考试时没有应援。",
+    "examMetaDescription": "{name}（{type}）：{turns}回合，Vo {vocal} Da {dance} Vi {visual}，以及每回合的应援。可在模拟器中打开。"
   },
   "IdolRoadStageLines": {
+    "contestTitle": "本关卡的P道具",
     "title": "该P偶像的应援・麻烦（{effect, select, goodConditionTurns {好调} concentration {集中} goodImpressionTurns {好印象} motivation {干劲} strength {强气} fullPower {全力} other {{effect}}}）",
     "turnN": "第{n}回合",
     "support": "应援",
@@ -1204,9 +1300,38 @@
     "send": "发送",
     "thanks": "谢谢！我们已收到。",
     "close": "关闭",
-    "signInHelp": "使用 Discord 登录后即可发送反馈，以便署名并防止垃圾信息。",
     "signIn": "使用 Discord 登录",
     "wait": "你刚刚发送过反馈，{minutes} 分钟后可以再次发送。",
-    "failed": "发送失败，请重试。"
+    "failed": "发送失败，请重试。",
+    "attachedAnonymous": "将一并发送此页面的地址，不附带你的名字。",
+    "attachedLoadoutAnonymous": "将一并发送此页面的地址和你的配置，不附带你的名字。",
+    "creditHelp": "想被署名或收到回复？请先登录。",
+    "full": "今天未登录用户的反馈已达上限。请登录后发送，或明天再试。"
+  },
+  "StageUsage": {
+    "note": "统计自 {runs} 名玩家各自公开的最佳记录。P偶像专属的技能卡和P道具随P偶像而来，因此不列出。",
+    "pIdolNote": "统计 {runs} 名玩家共享的该P偶像最新一条记录（不限关卡）。专属卡和专属P道具不计入。",
+    "pIdols": "P偶像",
+    "skillCards": "技能卡",
+    "pItems": "P道具",
+    "count": "{count} / {runs}",
+    "entityNote": "最新公开记录的 {total} 名玩家中有 {runs} 名使用（含+）。以下统计自每名玩家使用它的最新一条记录。",
+    "stages": "关卡"
+  },
+  "WhatsNew": {
+    "title": "新增内容",
+    "intro": "按日期从新到旧显示 Gakumas Tools 新增的内容。已预告的卡牌和 P 偶像在预告时加入，因此日期可能早于游戏实装。",
+    "justAdded": "刚刚新增",
+    "newer": "较新",
+    "older": "较早",
+    "pageOf": "第 {page} / {pages} 页",
+    "pages": "页面",
+    "firstDay": "本站数据记录开始时游戏中已有的内容，都归在第一天。"
+  },
+  "StageLesson": {
+    "clearScore": "CLEAR",
+    "perfectScore": "PERFECT",
+    "bonusPercent": "属性加成(%)",
+    "note": "按课程画面输入CLEAR和PERFECT（没有PERFECT则留空），达到最后一个目标时课程即结束，即使还有剩余回合。属性加成为培育画面上该属性的%。"
   }
 }

@@ -31,6 +31,12 @@
   }
 }
 
+.percentHint {
+  margin: 0;
+  font-size: tokens.$text-xs;
+  color: tokens.$surface-ink-muted;
+}
+
 .percentRow {
   display: flex;
   align-items: center;
@@ -101,11 +107,22 @@
   }
 }
 
+.stageRow {
+  display: flex;
+  align-items: center;
+  gap: tokens.$space-2;
+
+  & > :first-child {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+// Strategy and runs share one row, on a phone too.
 .simControls {
   display: flex;
   align-items: center;
-  gap: tokens.$space-1 tokens.$space-2;
-  flex-wrap: wrap;
+  gap: tokens.$space-2;
 }
 
 .strategyPicker {
@@ -117,7 +134,7 @@
   }
 
   @media (max-width: 500px) {
-    flex: 1 1 100%;
+    min-width: 116px;
   }
 }
 
@@ -126,7 +143,7 @@
   align-items: center;
   gap: tokens.$space-2;
   flex: 1;
-  min-width: 220px;
+  min-width: 0;
 
   label {
     margin: 0;
@@ -244,20 +261,18 @@
 
 .subLinks {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
+}
+
+.updated {
+  align-self: flex-end;
+  padding: 2px tokens.$space-1;
+  border-radius: tokens.$radius-sm;
   color: tokens.$link;
   font-size: tokens.$text-xs;
   font-weight: tokens.$weight-semibold;
 
-  & > a {
-    padding: 2px tokens.$space-1;
-    border-radius: tokens.$radius-sm;
-    transition: background-color tokens.$duration-fast;
-
-    &:hover {
-      background-color: tokens.$link-hover-bg;
-    }
+  &:hover {
+    background-color: tokens.$link-hover-bg;
   }
 }
 
@@ -266,21 +281,32 @@
   flex-wrap: wrap;
   align-items: stretch;
   gap: tokens.$space-2;
-}
 
-.copied {
-  color: tokens.$success;
-  @include mixins.pop-in;
-}
+  // Labelled on a phone too (players there didn't find Share or Explore as
+  // bare icons): one row, each label under its icon.
+  @media (max-width: 480px) {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: tokens.$space-1;
+    width: 100%;
 
-.copyFailed {
-  color: tokens.$danger;
-  @include mixins.pop-in;
+    & > * {
+      flex-direction: column;
+      gap: 2px;
+      height: auto;
+      padding: 5px 2px;
+    }
+  }
 }
 
 .buttonText {
   @media (max-width: 480px) {
-    display: none;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: tokens.$text-xs;
   }
 }
 
@@ -405,4 +431,8 @@
 
 .stageSharedRuns {
   min-width: 0;
+}
+
+.sharedNote {
+  margin-bottom: tokens.$space-2;
 }

@@ -102,7 +102,10 @@
   align-items: center;
   gap: 6px;
   max-width: 100%;
-  white-space: nowrap;
+  // Longer labels (es "Optimizar parámetros") wrap instead of clipping on phones.
+  line-height: 1.15;
+  text-align: center;
+  text-wrap: balance;
   transition:
     opacity tokens.$duration-base,
     translate 0.4s tokens.$ease-spring;
@@ -455,4 +458,52 @@
   &:hover {
     background-color: tokens.$link-hover-bg;
   }
+}
+
+.targetChance {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: tokens.$space-2;
+  margin-top: tokens.$space-2;
+  font-size: 14px;
+
+  label {
+    font-weight: tokens.$weight-bold;
+  }
+}
+
+.targetInput {
+  width: 100px;
+}
+
+.targetResult {
+  color: tokens.$surface-ink-muted;
+}
+
+.lessonResult {
+  display: flex;
+  flex-direction: column;
+  gap: tokens.$space-1;
+  margin: tokens.$space-2 0 0;
+  font-size: 14px;
+}
+
+.lessonRow {
+  display: flex;
+  gap: tokens.$space-1;
+
+  dt {
+    font-weight: tokens.$weight-bold;
+  }
+
+  dd {
+    margin: 0;
+  }
+}
+
+.lessonHint {
+  margin: tokens.$space-1 0 0;
+  font-size: 12px;
+  color: tokens.$surface-ink-muted;
 }

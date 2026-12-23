@@ -17,7 +17,8 @@ import {
   deserializePDrinkTurns,
   deserializeStartStamina,
   knownStageId,
-  produceExamIdOf,
+  isProduceExamStageId,
+  customStageOf,
 } from "gakumas-loadout";
 import { usePathname } from "@/i18n/routing";
 import LoadoutUrlContext from "@/contexts/LoadoutUrlContext";
@@ -47,9 +48,12 @@ export function LoadoutContextProvider({ children }) {
   const [enterPercents, setEnterPercents] = useState(
     !!initialLoadout.enterPercents
   );
-  // A custom stage, or a produce exam's turn order ({ turnTypes }).
+  // A custom stage, or a produce exam's turn order and 応援
+  // ({ turnTypes, cheers }; cheers only once the player enters them).
   const [customStage, setCustomStage] = useState(
-    produceExamIdOf(initialLoadout.stageId) ? initialLoadout.customStage : null,
+    isProduceExamStageId(initialLoadout.stageId)
+      ? initialLoadout.customStage
+      : null,
   );
   const [supportBonus, setSupportBonus] = useState(initialLoadout.supportBonus);
   const [params, setParams] = useState(initialLoadout.params);
@@ -90,15 +94,15 @@ export function LoadoutContextProvider({ children }) {
       customStage:
         stageId == "custom"
           ? customStage
-          : produceExamIdOf(stageId)
-            ? { turnTypes: stage.turnTypes }
+          : isProduceExamStageId(stageId)
+            ? customStageOf(stage)
             : {},
       supportBonus,
       params,
       pItemIds,
-      pDrinkIds: produceExamIdOf(stageId) ? pDrinkIds : [0, 0, 0],
-      pDrinkTurns: produceExamIdOf(stageId) ? pDrinkTurns : [0, 0, 0],
-      startStamina: produceExamIdOf(stageId) ? startStamina : null,
+      pDrinkIds: isProduceExamStageId(stageId) ? pDrinkIds : [0, 0, 0],
+      pDrinkTurns: isProduceExamStageId(stageId) ? pDrinkTurns : [0, 0, 0],
+      startStamina: isProduceExamStageId(stageId) ? startStamina : null,
       skillCardIdGroups,
       customizationGroups,
     }),
@@ -143,14 +147,22 @@ export function LoadoutContextProvider({ children }) {
         }, {});
       }
       setCustomStage(custom);
-    } else if (produceExamIdOf(loadout.stageId)) {
-      setCustomStage({ turnTypes: loadout.customStage?.turnTypes });
+    } else if (isProduceExamStageId(loadout.stageId)) {
+      const { turnTypes, cheers, clearScore, perfectScore, bonusPercent } =
+        loadout.customStage || {};
+      setCustomStage({
+        turnTypes,
+        cheers,
+        clearScore,
+        perfectScore,
+        bonusPercent,
+      });
     }
     setSupportBonus(loadout.supportBonus);
     setMemorySlots([null, null]);
     setParams(loadout.params);
     setPItemIds(loadout.pItemIds);
-    if (produceExamIdOf(loadout.stageId)) {
+    if (isProduceExamStageId(loadout.stageId)) {
       setPDrinkIds(deserializePDrinkIds(loadout.pDrinkIds?.join("-")));
       setPDrinkTurns(deserializePDrinkTurns(loadout.pDrinkTurns?.join("-")));
       setStartStamina(deserializeStartStamina(loadout.startStamina));
@@ -191,7 +203,7 @@ export function LoadoutContextProvider({ children }) {
 
   useEffect(() => {
     // 4 slots, or in a produce exam one empty slot after the last filled one.
-    setPItemIds((cur) => fitPItemSlots(cur, !!produceExamIdOf(stageId)));
+    setPItemIds((cur) => fitPItemSlots(cur, isProduceExamStageId(stageId)));
   }, [pItemIds, stageId]);
 
   const stageRef = useRef(stage);
@@ -371,9 +383,35 @@ export function LoadoutContextProvider({ children }) {
 
   // The turn order a produce exam shows in game, one entry per turn.
   const setTurnType = useCallback((turnIndex, type) => {
-    const turnTypes = [...stageRef.current.turnTypes];
-    turnTypes[turnIndex] = type;
-    setCustomStage({ turnTypes });
+    const stage = stageRef.current;
+    const next = [...stage.turnTypes];
+    next[turnIndex] = type;
+    setCustomStage({ ...customStageOf(stage), turnTypes: next });
+  }, []);
+
+  // The turns of an exam with no row, as the player's exam shows them.
+  // 応援 past the last turn go with it.
+  const setTurnTypes = useCallback((turnTypes) => {
+    const stage = stageRef.current;
+    const custom = { ...customStageOf(stage), turnTypes };
+    if (custom.cheers) {
+      custom.cheers = custom.cheers.filter(
+        (cheer) => cheer.turn <= turnTypes.length,
+      );
+    }
+    setCustomStage(custom);
+  }, []);
+
+  // The 応援 a produce exam shows in game; null goes back to the exam's own.
+  const setCheers = useCallback((cheers) => {
+    const { cheers: _, ...custom } = customStageOf(stageRef.current);
+    setCustomStage(cheers ? { ...custom, cheers } : custom);
+  }, []);
+
+  // A lesson's CLEAR and Perfect lines and its stat % (clearScore,
+  // perfectScore, bonusPercent); null clears one.
+  const setLessonField = useCallback((key, value) => {
+    setCustomStage({ ...customStageOf(stageRef.current), [key]: value });
   }, []);
 
   const setMemory = useCallback((memory, index) => {
@@ -403,43 +441,15 @@ export function LoadoutContextProvider({ children }) {
     });
   }, []);
 
-  // Main and sub memories set together, as setting them one after the
-  // other does: two setMemory calls in one event would read stale refs.
-  const setMemoryPair = useCallback((main, sub) => {
-    const stage = stageRef.current;
-    const multiplier = stage.type !== "linkContest" ? 0.2 : 1;
-    let applied = setMemorySlot(
-      { params: paramsRef.current, slots: [null, null] },
-      0,
-      main.params,
-      1,
-    );
-    applied = setMemorySlot(applied, 1, sub.params, multiplier);
-
-    setMemorySlots(applied.slots);
-    setParams(applied.params);
-    setPItemIds(main.pItemIds);
-    setSkillCardIdGroups((cur) => {
-      const next = [...cur];
-      next[0] = getMemorySlotSkillCardIds(main);
-      next[1] = getMemorySlotSkillCardIds(sub);
-      return next;
-    });
-    setCustomizationGroups((cur) => {
-      const next = [...cur];
-      next[0] = getMemorySlotCustomizations(main);
-      next[1] = getMemorySlotCustomizations(sub);
-      return next;
-    });
-  }, []);
-
   const actions = useMemo(
     () => ({
       setLoadout,
       setMemory,
-      setMemoryPair,
       selectStage,
       setTurnType,
+      setCheers,
+      setTurnTypes,
+      setLessonField,
       setSupportBonus,
       setEnterPercents,
       setParams,
@@ -461,9 +471,11 @@ export function LoadoutContextProvider({ children }) {
     [
       setLoadout,
       setMemory,
-      setMemoryPair,
       selectStage,
       setTurnType,
+      setCheers,
+      setTurnTypes,
+      setLessonField,
       replacePItemId,
       replacePDrinkId,
       setPDrinkTurn,

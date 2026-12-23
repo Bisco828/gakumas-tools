@@ -33,7 +33,7 @@
       24px
       32px
       minmax(60px, 1fr)
-      minmax(100px, 2fr)
+      minmax(100px, 1fr)
       max-content;
     column-gap: 6px;
   }
@@ -399,6 +399,21 @@
   @include mixins.pop-in;
 }
 
+// On a phone the name and stage take up to two lines rather than a few
+// characters and an ellipsis.
+@media (max-width: 640px) {
+  .runName,
+  .runNameEditable,
+  .stageName {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
 .plotCell {
   position: relative;
   min-width: 0;
@@ -600,5 +615,26 @@
     opacity: 1;
     translate: 0 0;
     pointer-events: auto;
+  }
+}
+
+// The target score the player set for the stage (SimulatorResult's Target
+// score), across the plot, and the share of runs at or above it.
+.targetLine {
+  stroke: tokens.$accent-ink;
+  stroke-width: 1.5;
+  stroke-dasharray: 3 2;
+}
+
+.reachMobile {
+  display: none;
+  color: tokens.$surface-ink-muted;
+  font-size: tokens.$text-xs;
+  font-weight: tokens.$weight-bold;
+  line-height: 1.2;
+  @include mixins.numeric;
+
+  @media (max-width: 640px) {
+    display: block;
   }
 }

@@ -77,6 +77,10 @@
     "events": {
       "title": "イベント",
       "description": "独自のステージを全員同じ山札で。週ごとのランキング"
+    },
+    "whatsNew": {
+      "title": "新着",
+      "description": "日ごとにサイトへ追加されたスキルカード・Pアイテム・Pアイドル・ステージ"
     }
   },
   "NavbarMenu": {
@@ -95,7 +99,9 @@
   "Welcome": {
     "title": "Gakumas Tools - 学マスツール",
     "introduction": "プロデュース評価に必要な最終試験スコアの計算、メモリー生成確率の計算、コンテスト編成のシミュレーションなど、便利な機能が揃っています。",
-    "disclaimer": "本サイトは非公式のファンサイトであり、『学園アイドルマスター』の開発・運営元とは一切関係ありません。"
+    "disclaimer": "本サイトは非公式のファンサイトであり、『学園アイドルマスター』の開発・運営元とは一切関係ありません。",
+    "newest": "最新のPアイドル",
+    "season": "コンテスト シーズン{season}"
   },
   "Calculator": {
     "scenarios": {
@@ -220,6 +226,10 @@
       "hifTop100": {
         "title": "H.I.F上位100人",
         "description": "Pランキング上位100人がH.I.F本戦で使ったPアイテム・メモリー（アイドル別）"
+      },
+      "whatsNew": {
+        "title": "新着",
+        "description": "日ごとにサイトへ追加されたスキルカード・Pアイテム・Pアイドル・ステージ"
       }
     }
   },
@@ -453,9 +463,9 @@
     "retry": "再試行"
   },
   "MemoryImporterModal": {
-    "importMemories": "Import memories from screenshots",
-    "instructions": "<p>Parameters, p-items, and skill card icons must be visible in each screenshot.</p><p>Importing may take several seconds or minutes depending on the number of memories imported and your device's processor and memory. Your browser may crash if you try to import too many memories at once.</p><p>Some memories may fail to parse correctly, and require fixing after import. In such cases, they will be marked with \"(FIXME)\" in the name.</p>",
-    "progress": "Progress: {progress}/{total}",
+    "importMemories": "スクリーンショットからメモリーを読み込む",
+    "instructions": "<p>各スクリーンショットに、パラメータ・Pアイテム・スキルカードのアイコンが写っている必要があります。</p><p>読み込みには、メモリーの数や端末の性能によって数秒から数分かかります。一度に多くのメモリーを読み込むと、ブラウザが落ちることがあります。</p><p>正しく読み取れないメモリーもあり、その場合は読み込み後に修正が必要です。そのメモリーは名前に「(FIXME)」が付きます。</p>",
+    "progress": "進捗: {progress}/{total}",
     "preparing": "読み取りの準備中…（初回は数MBをダウンロードします）",
     "saving": "保存中…",
     "failed": "読み込みに失敗しました。スクショを確認してもう一度お試しください。",
@@ -463,14 +473,17 @@
     "selectScreenshots": "スクリーンショットを選択",
     "dropHint": "タップして選択、またはスクリーンショットをここにドロップ",
     "covered": "メニューバーに隠れたスキルカードは空欄のままです。自分で選んでください：",
-    "coveredSlots": "{name}：{slots}枚目"
+    "coveredSlots": "{name}：{slots}枚目",
+    "guessed": "画像ではカスタマイズを見分けられないスキルカードがあり、推測で読み込みました。確認してください："
   },
   "Simulator": {
     "supportBonus": "サポートボーナス%",
     "multiplierNote": "※スコアボーナスは、2400を超えるパラメータに対して不正確です。",
     "previewNote": "※ステージプレビューは、発表されたPアイテムと審査基準のみに基づいています。ターンタイプはまだ不明です。",
+    "entityPreviewNote": "※ゲーム内で未確認：{names}。効果は発表時の内容で、変わる可能性があります。",
+    "sharedNote": "共有された編成です。「{simulate}」をタップするとスコアを確認できます。",
     "idolRoadMissingData": "{missing, select, idolRow {このステージのこのアイドルの審査基準とターン数はまだシミュレーターにないため、スコアがゲームと異なることがあります。} other {このステージのおすすめ効果「{effect, select, goodConditionTurns {好調} concentration {集中} goodImpressionTurns {好印象} motivation {やる気} strength {強気} fullPower {全力} other {このPアイドル}}」の応援効果はまだシミュレーターにないため、スコアはゲームより低くなります。}}",
-    "enterPercents": "計算式が解明されていないため、スコアボーナスの%を入力してください。",
+    "enterPercents": "スコアボーナスは%で入力（計算式が未解明のため）",
     "linkContestNote": "リンクコンテストの挙動は正確に再現されない場合があります。アイドル間でのPアイテムやスキルカードの重複排除はまだ実装されていません。手動で重複排除を行って、基本カードを入れてください。",
     "custom": "カスタム",
     "simulate": "実行",
@@ -480,7 +493,11 @@
     "start": "開始",
     "restart": "再開",
     "simulationFailed": "シミュレーション中にエラーが発生しました。もう一度実行するか、編成を変更してください。",
-    "showSuggestions": "シミュレーターのおすすめを表示"
+    "showSuggestions": "シミュレーターのおすすめを表示",
+    "undo": "取り消す",
+    "otherExam": "その他の試験",
+    "lesson": "レッスン",
+    "lessonParams": "レッスンのスコアにはVo/Da/Viの倍率がかからないため、ここでは体力のみ使います。"
   },
   "StrategyPicker": {
     "auto": "自動",
@@ -503,7 +520,9 @@
     "eventStageName": "{name} ステージ{stage} {round}周目",
     "idolRoadStageName": "アイドルへの道 {name}",
     "custom": "カスタム",
-    "activeSeason": "開催中のシーズン"
+    "activeSeason": "開催中のシーズン",
+    "otherExam": "その他の試験",
+    "lesson": "レッスン"
   },
   "TurnOrder": {
     "label": "ターン順（ゲーム内の表示どおり）",
@@ -513,7 +532,55 @@
     "visual": "ビジュアル",
     "vocalShort": "Vo",
     "danceShort": "Da",
-    "visualShort": "Vi"
+    "visualShort": "Vi",
+    "otherExamNote": "一覧にない試験用です。試験画面のとおりにターンと応援を入力し、%を入力してください。",
+    "addTurn": "ターンを追加",
+    "removeTurn": "最後のターンを削除",
+    "lessonNote": "レッスンのターン数を設定してください。ターンをタップするとレッスン全体のタイプが変わります。"
+  },
+  "StageCheers": {
+    "label": "応援（ゲーム内の表示どおり）",
+    "examNote": "この試験を記録したときの応援です。応援はプロデュースごとに変わるので、試験のターン表示にある応援を入力してください。",
+    "none": "応援なし",
+    "turn": "{turn}ターン目",
+    "turnLabel": "応援{index}: ターン",
+    "kindLabel": "応援{index}: 種類",
+    "amountLabel": "応援{index}: 量",
+    "minLabel": "応援{index}: 必要な好印象",
+    "buffTurnsLabel": "応援{index}: ターン数",
+    "minPlaceholder": "0",
+    "minUnit": "以上の場合",
+    "turnsUnit": "ターン",
+    "genki": "元気",
+    "stamina": "体力",
+    "halfCost": "消費体力減少",
+    "scoreBuff": "スコア上昇量増加",
+    "goodImpression": "好印象（好印象が○以上の場合）",
+    "score": "スコア",
+    "fullPower": "全力値",
+    "goodCondition": "好調（ターン）",
+    "perfectCondition": "絶好調（ターン）",
+    "concentration": "集中",
+    "motivation": "やる気",
+    "condLabel": "応援{index}：条件",
+    "condMinLabel": "応援{index}：必要な値",
+    "condMinUnit": "回以上の場合",
+    "condMinUnitTurns": "ターン以上の場合",
+    "condMinUnitValue": "以上の場合",
+    "remove": "応援{index}を削除",
+    "add": "応援を追加",
+    "reset": "試験の応援に戻す",
+    "cond": {
+      "always": "条件なし",
+      "preservationTimes": "温存になった回数が",
+      "strengthTimes": "強気になった回数が",
+      "strength": "強気の場合",
+      "fullPowerTimes": "全力になった回数が",
+      "goodCondition": "好調状態の場合",
+      "goodConditionTurns": "好調が",
+      "concentration": "集中が",
+      "genki": "元気が"
+    }
   },
   "StagePDrinks": {
     "label": "Pドリンク",
@@ -570,7 +637,6 @@
     "share": "共有",
     "openLoadouts": "編成",
     "import": "読み込み",
-    "copyFailed": "URLをコピーできませんでした",
     "explore": "探索"
   },
   "LoadoutExplorerModal": {
@@ -589,8 +655,7 @@
     "phase": {
       "singles": "{count}通りの入れ替えを試しています…",
       "combos": "上位の組み合わせ{count}通りを試しています…",
-      "final": "上位{count}件を新しい乱数で確認しています…",
-      "pairs": "{count}通りの組み合わせを試しています…"
+      "final": "上位{count}件を新しい乱数で確認しています…"
     },
     "failed": "エラーで探索が止まりました。",
     "results": "結果",
@@ -601,19 +666,15 @@
     "notClear": "改善とは言えない",
     "apply": "適用",
     "caveat": "シミュレーターの自動プレイでの順位です。実際のプレイでは異なる場合があります。",
-    "modeSwaps": "入れ替え",
-    "modeMemories": "保存したメモリー",
-    "pairsHelp": "保存したメモリーのうちこのステージのプランのものを、2つずつメモリー枠に入れて全組み合わせを試し、同じ乱数で今の編成と比べて順位をつけます。",
-    "signIn": "Discordでログインすると保存したメモリーを使えます。",
-    "loadingMemories": "メモリーを読み込んでいます…",
-    "pairsHint": "保存したメモリー{memories}件、このステージで{pairs}通り。",
-    "startPairs": "{count}通りを試す",
-    "noPairs": "このステージのプランのメモリーが2つありません。",
-    "slot": "メモリー{number}",
     "addFromMemories": "保存したメモリーのカードを追加",
     "removeAll": "すべて削除",
     "addPlanCards": "プランのSSR・SRカードをすべて追加",
-    "planHint": "プランのSSR・SRカードとPアイテムをすべて、強化済み・カスタムなしで追加しました。持っていないものも含みます。"
+    "planHint": "プランのSSR・SRカードとPアイテムをすべて、強化済み・カスタムなしで追加しました。持っていないものも含みます。",
+    "compose": "メモリー合成",
+    "composeHint": "合成先のメモリーを選ぶと、そのメモリーのスキルカード1枚を候補の1枚と入れ替える組み合わせをすべて試します。ほかのメモリーとPアイテムはロックされます。カスタムしたスキルカードは入れ替えられず、合成に使用するメモリーのカスタムしたスキルカードは候補になりません。選んだ合成先をもう一度タップすると元に戻ります。",
+    "composeTarget": "合成先",
+    "composeMemory": "メモリー{number}",
+    "composeCandidateHint": "合成に使用するメモリーのスキルカードを、カスタムなしで追加してください。"
   },
   "SimulatorLoadoutImporterModal": {
     "title": "スクリーンショットから編成を読み込み",
@@ -627,7 +688,8 @@
     "matchingStages": "一致するステージ",
     "pickStage": "最も一致するステージを選択しています。違う場合は選び直してください。",
     "noStage": "スクリーンショットのタイプ倍率に一致するステージがないため、ステージとサポートボーナスは変更していません。",
-    "noIdolRoadStage": "このアイドルのアイドルへの道 STAGE{stage} はまだシミュレーターにないため、ステージは変更していません。読み込んだパラメータは画面の％の値で、アイドルへの道のステージ用です。"
+    "noIdolRoadStage": "このアイドルのアイドルへの道 STAGE{stage} はまだシミュレーターにないため、ステージは変更していません。読み込んだパラメータは画面の％の値で、アイドルへの道のステージ用です。",
+    "guessedCustomizations": "画像ではカスタマイズを見分けられないスキルカードがあり、推測で読み込みました。編成で確認してください：{cards}"
   },
   "ShareModal": {
     "title": "共有",
@@ -677,7 +739,18 @@
     "optimizeNeedsSimulation": "現在の編成でシミュレーションしてから最適化してください",
     "staleResults": "この結果は変更前の編成のものです",
     "rehearsal": "リハーサル",
-    "shareRun": "共有"
+    "shareRun": "共有",
+    "targetScore": "目標スコア",
+    "targetChance": "{chance}の試行が到達（{reached}/{runs}）",
+    "targetHint": "スコアを入力すると到達率を表示します",
+    "lesson_clear": "CLEAR",
+    "lesson_perfect": "PERFECT",
+    "lessonChance": "{chance} ({reached}/{runs})",
+    "lessonTurns": "ターン",
+    "lessonTurnsValue": "平均 {turns} / {count}",
+    "lessonGain": "パラメータ上昇",
+    "lessonGainValue": "平均 +{gain}（スコア + {percent}%）",
+    "lessonHint": "CLEARとPERFECTを入力すると、到達する割合を表示します。"
   },
   "CompareTab": {
     "saved": "保存済み",
@@ -728,7 +801,8 @@
     "listOnStage": "ステージのページに載せる",
     "unlistFromStage": "ステージのページから外す",
     "listed": "掲載中",
-    "listFailed": "掲載の変更に失敗しました"
+    "listFailed": "掲載の変更に失敗しました",
+    "reachTitle": "目標スコア{target}に到達した試行の割合"
   },
   "SharedRun": {
     "untitled": "共有された編成",
@@ -834,7 +908,9 @@
     "card": "項目",
     "uses": "使用",
     "usePct": "使用率",
-    "score": "スコア"
+    "score": "スコア",
+    "whenUsed": "使用時",
+    "whenUsedNote": "そのカードを使ったランと使わなかったランの平均スコアの差。使ったランは他の点でも違うことがあるため、目安としてご覧ください。"
   },
   "SimulatorResultGraphs": {
     "score": "スコア"
@@ -947,6 +1023,8 @@
     "selectCardsToMoveToHand": "{num}枚のカードを選択",
     "selectCardsToMoveToTopOfDeck": "山札の一番上に移動するカードを{num}枚選択",
     "selectCardsToGrow": "成長させるカードを{num}枚選択",
+    "selectRandomCard": "ゲームで選ばれたカードを選択（選ばなければランダム）",
+    "selectAddedCard": "ゲームで追加されたカードを選択（空欄ならランダム）",
     "confirm": "確認",
     "simulatorPick": "おすすめ：{name}（期待スコア {score}）",
     "setHand": "手札をゲームに合わせる",
@@ -1095,7 +1173,21 @@
     "metaDescription": "{category}図鑑の「{name}」",
     "back": "{category}一覧",
     "open": "ページを開く",
-    "customizations": "カスタマイズ"
+    "customizations": "カスタマイズ",
+    "usedWith": "一緒に使われているもの"
+  },
+  "PIdolPage": {
+    "category": "Pアイドル",
+    "back": "Pアイドル一覧",
+    "simulate": "固有スキルカードと固有Pアイテムでシミュレーターを開く",
+    "skillCards": "固有スキルカード",
+    "pItems": "固有Pアイテム",
+    "idolRoad": "アイドルへの道のステージ",
+    "top100": "H.I.F上位100人",
+    "top100Link": "{idol}のH.I.F上位100人の編成",
+    "others": "{idol}のほかのPアイドル",
+    "metaDescription": "{name}：{rarity}・{plan}のPアイドル。{effect}。固有スキルカードとPアイテム、アイドルへの道のステージ、ほかのPアイドル。",
+    "mostUsed": "このPアイドルでよく使われているもの"
   },
   "StagePage": {
     "turnsTotal": "{n}ターン",
@@ -1114,19 +1206,23 @@
     "metaDescription": "{name}（{type}）：審査基準 Vo {vocal}% Da {dance}% Vi {visual}%、{turns}ターン。シミュレーターで開いたり、みんなの共有ランと比べたりできます。",
     "topRuns": "上位の共有ラン",
     "topRunsPerPIdol": "Pアイドルごとの上位の共有ラン",
-    "perPIdolNote": "アイドルへの道はPアイドルごとのランキングなので、Pアイドルごとに分けて表示します。",
     "seeBoard": "このPアイドルのランをすべて見る",
     "noRuns": "このステージの共有ランはまだありません。シミュレーターで開いて、あなたのランを共有してみましょう。",
     "rehearsalGap": "過去{days}日間に{sources}人のプレイヤーが共有したリハーサル{count}件。シミュレーターの平均と実際のゲームとの差（中央値）：{gap}",
     "stageTexts": "応援・トラブル",
-    "stageTextsNote": "おすすめ効果ごとの効果を、ゲーム内の表記のまま載せています。",
     "recommendedEffect": "おすすめ効果：{effect, select, goodConditionTurns {好調} concentration {集中} goodImpressionTurns {好印象} motivation {やる気} strength {強気} fullPower {全力} other {{effect}}}",
     "turnN": "{n}ターン目",
     "support": "応援",
     "trouble": "トラブル",
-    "pItem": "Pアイテム"
+    "pItem": "Pアイテム",
+    "stagePItem": "ステージのPアイテム",
+    "mostUsed": "共有ランでよく使われているもの",
+    "examNote": "ターンの順番と応援はプロデュースごとに変わります。ここにあるのは、この試験を記録したときのものです。シミュレーターでは自分の試験に表示された応援を入力できます。",
+    "examNoCheers": "この試験を記録したときは応援がありませんでした。",
+    "examMetaDescription": "{name}（{type}）：{turns}ターン、ボーカル{vocal}・ダンス{dance}・ビジュアル{visual}。ターンごとの応援も。シミュレーターで開けます。"
   },
   "IdolRoadStageLines": {
+    "contestTitle": "このステージのPアイテム",
     "title": "このPアイドルの応援・トラブル（{effect, select, goodConditionTurns {好調} concentration {集中} goodImpressionTurns {好印象} motivation {やる気} strength {強気} fullPower {全力} other {{effect}}}）",
     "turnN": "{n}ターン目",
     "support": "応援",
@@ -1212,9 +1308,38 @@
     "send": "送信",
     "thanks": "ありがとうございます！受け付けました。",
     "close": "閉じる",
-    "signInHelp": "フィードバックの送信にはDiscordでのログインが必要です（クレジット表記とスパム防止のため）。",
     "signIn": "Discordでログイン",
     "wait": "少し前に送信されています。{minutes}分後にまた送信できます。",
-    "failed": "送信できませんでした。もう一度お試しください。"
+    "failed": "送信できませんでした。もう一度お試しください。",
+    "attachedAnonymous": "このページのURLが名前なしで一緒に送信されます。",
+    "attachedLoadoutAnonymous": "このページのURLと編成が名前なしで一緒に送信されます。",
+    "creditHelp": "クレジット表記や返信をご希望の場合は、先にログインしてください。",
+    "full": "本日はログインしていない方からのフィードバックが上限に達しました。ログインして送信するか、明日もう一度お試しください。"
+  },
+  "StageUsage": {
+    "note": "{runs}人のプレイヤーが公開した、それぞれのベストランから集計しています。Pアイドル固有のスキルカードとPアイテムはPアイドルに含まれるため、表示していません。",
+    "pIdolNote": "{runs}人のプレイヤーが共有したこのPアイドルの最新のランから集計しています（ステージは問いません）。固有スキルカードと固有Pアイテムは除いています。",
+    "pIdols": "Pアイドル",
+    "skillCards": "スキルカード",
+    "pItems": "Pアイテム",
+    "count": "{count} / {runs}",
+    "entityNote": "最新の公開ランを共有した{total}人のうち{runs}人が使用しています（+も含む）。以下は各プレイヤーがこれを使った最新のランから集計しています。",
+    "stages": "ステージ"
+  },
+  "WhatsNew": {
+    "title": "新着",
+    "intro": "Gakumas Toolsに追加されたものを新しい日から順に表示します。予告されたカードやPアイドルは予告時に追加するため、ゲームへの実装より前の日になることがあります。",
+    "justAdded": "追加されたばかり",
+    "newer": "新しい日",
+    "older": "前の日",
+    "pageOf": "{page} / {pages} ページ",
+    "pages": "ページ",
+    "firstDay": "サイトのデータ履歴が始まった時点でゲームにあったものは、最初の日にまとめています。"
+  },
+  "StageLesson": {
+    "clearScore": "CLEAR",
+    "perfectScore": "PERFECT",
+    "bonusPercent": "パラメータボーナス(%)",
+    "note": "レッスン画面のとおりにCLEARとPERFECTを入力してください（PERFECTがなければ空欄）。最後の目標に届くと、ターンが残っていてもレッスンは終わります。パラメータボーナスはプロデュース画面のそのパラメータの%です。"
   }
 }

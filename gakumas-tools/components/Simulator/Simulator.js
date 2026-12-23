@@ -19,8 +19,9 @@ import {
   STRATEGIES,
   StageEngine,
   StagePlayer,
+  resetRand,
 } from "gakumas-engine";
-import { PDrinks } from "gakumas-data";
+import { PDrinks, PIdols, PItems, SkillCards } from "gakumas-data";
 import Alert from "@/components/Alert";
 import Button from "@/components/Button";
 import ButtonGroup from "@/components/ButtonGroup";
@@ -37,6 +38,8 @@ import StageSharedRuns from "@/components/StageSharedRuns";
 import StrategyPicker from "@/components/StrategyPicker";
 import StagePDrinks from "@/components/StagePDrinks";
 import StageStartStamina from "@/components/StageStartStamina";
+import StageCheers from "@/components/StageCheers";
+import StageLesson from "@/components/StageLesson";
 import TurnOrder from "@/components/TurnOrder";
 import LoadoutContext from "@/contexts/LoadoutContext";
 import SimulationRunsContext from "@/contexts/SimulationRunsContext";
@@ -52,9 +55,18 @@ import {
 } from "@/simulator/workerPool";
 import c from "@/utils/classNames";
 import { countMonthly, countUse } from "@/utils/countUse";
+import { simulatorStageEvent } from "@/utils/featureUse";
+import { lessonResult } from "@/utils/lessonResult";
 import { createProgressStore } from "@/utils/progressStore";
-import { reportShareUse } from "@/utils/shareUse";
-import { extractLoadoutFields } from "@/utils/simulationRun";
+import { FROM_DEX, reportShareUse } from "@/utils/shareUse";
+import useSimulatorShare from "@/components/ShareModal/useSimulatorShare";
+import {
+  isSignInReturn,
+  SHARE_RETURN_PARAM,
+  takePendingShare,
+} from "@/utils/pendingListing";
+import { newManualSeed, replayingCallback } from "@/utils/manualReplay";
+import { extractLoadoutFields, pIdolLabel } from "@/utils/simulationRun";
 import { bucketScores, getMedianScore, mergeResults } from "@/utils/simulator";
 import usePersistedState from "@/utils/usePersistedState";
 import ManualPlay from "./ManualPlay";
@@ -112,21 +124,54 @@ export default function Simulator() {
   // worked out for (suggestPlays), shown only while that choice is pending.
   const [suggestions, setSuggestions] = useState(null);
   const resolveDecisionRef = useRef(null);
+  // The manual play in hand: its input, its seed and the answers given so
+  // far, so Undo can play it again to the prompt before.
+  const manualPlayRef = useRef(null);
+  const [canUndo, setCanUndo] = useState(false);
   const [progress] = useState(createProgressStore);
   const abortRef = useRef(null);
   const runSimulationRef = useRef(null);
 
   // A shared link this page was loaded with (cards or loadout in the URL at
-  // mount): running it or changing it counts as someone using it.
+  // mount): running it or changing it counts as someone using it. Coming back
+  // from signing in to list or share a run (list=1, share=1) is the player's
+  // own page, not one.
   const searchParams = useSearchParams();
   const sharedQuery = useMemo(
     () =>
-      searchParams?.get("cards") || searchParams?.getAll("loadout").some(Boolean)
+      searchParams?.get("from") != FROM_DEX &&
+      !isSignInReturn(searchParams) &&
+      (searchParams?.get("cards") ||
+        searchParams?.getAll("loadout").some(Boolean))
         ? searchParams.toString()
         : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
+  // Opened from a P-idol's or stage's page (from=dex, read at mount, before
+  // the URL is rewritten): counts the open, and the first run after it.
+  const fromDex = useMemo(
+    () => searchParams?.get("from") == FROM_DEX,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+  useEffect(() => {
+    if (fromDex) countUse("dexSimulatorOpened");
+  }, [fromDex]);
+  // Back from signing in to share a result (share=1): Share opens again with
+  // the run kept before sign-in, so the player can make its link.
+  const [returnedShareRun, setReturnedShareRun] = useState(null);
+  const openReturnedShare = useSimulatorShare(returnedShareRun);
+  useEffect(() => {
+    if (searchParams?.get(SHARE_RETURN_PARAM) != "1") return;
+    const run = takePendingShare(window.sessionStorage, stage.id);
+    if (run) setReturnedShareRun(run);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (returnedShareRun) openReturnedShare("return");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [returnedShareRun]);
   const initialSimulatorUrl = useRef(simulatorUrl);
   const reportUse = useCallback(
     () => reportShareUse("simulator", sharedQuery),
@@ -137,7 +182,12 @@ export default function Simulator() {
   }, [simulatorUrl, reportUse]);
 
   const config = useMemo(() => {
-    const idolConfig = new IdolConfig(loadout);
+    // A lesson's score isn't multiplied by Vo/Da/Vi: only 体力 carries in.
+    const idolConfig = new IdolConfig(
+      stage.lesson
+        ? { ...loadout, params: [100, 100, 100, loadout.params[3]] }
+        : loadout,
+    );
     const stageConfig = new StageConfig(stage);
     return new IdolStageConfig(idolConfig, stageConfig, enterPercents);
   }, [loadout, stage, enterPercents]);
@@ -221,6 +271,9 @@ export default function Simulator() {
         loadout: input.loadout,
         loadouts: input.loadouts,
         scores: result.scores,
+        lesson: input.lesson
+          ? lessonResult(result.scores, result.scoreStats, input.lesson)
+          : null,
       });
       setSimulatorData({
         bucketedScores,
@@ -246,6 +299,8 @@ export default function Simulator() {
       config,
       linkConfigs,
       enterPercents,
+      // A lesson's lines and stat %, for its result.
+      lesson: stage.lesson ? stage : null,
       idolId: config.idol.idolId || idolId,
       plan: config.idol.plan || plan,
     };
@@ -253,28 +308,53 @@ export default function Simulator() {
 
   function failSimulation(err) {
     console.error(err);
+    countUse("simulationFailed");
     setSimulatorData(null);
     setSimError(t("simulationFailed"));
   }
 
-  async function startManualPlay() {
-    reportUse();
+  // This browser ran the simulator this month, and on this kind of stage.
+  function countSimulatorUser() {
     countMonthly("simulatorUser");
-    countUse("manualPlayStarted");
-    abortRef.current?.abort();
-    const controller = new AbortController();
-    abortRef.current = controller;
-    const input = getInput();
-    setRunning(true);
-    setSimError(null);
-    setSimulatorData(null);
-    setPendingDecision(null);
+    const stageEvent = simulatorStageEvent(stage.type);
+    if (stageEvent) countMonthly(stageEvent);
+  }
 
+  function startManualPlay() {
+    reportUse();
+    countSimulatorUser();
+    if (fromDex) countUse("dexSimulatorRun");
+    countUse("manualPlayStarted");
+    const input = getInput();
     pushRun({
       loadout: input.loadout,
       loadouts: input.loadouts,
       scores: null,
     });
+    runManualPlay(input, newManualSeed(), []);
+  }
+
+  // Undo: the same play from the start on its seed, with every answer but
+  // the last given back without asking, so it stops at the prompt before
+  // with the same draws (ported from unoeins' contest player).
+  function undoManualPlay() {
+    const play = manualPlayRef.current;
+    if (!play?.answers.length) return;
+    countUse("manualPlayUndo");
+    runManualPlay(play.input, play.seed, play.answers.slice(0, -1));
+  }
+
+  async function runManualPlay(input, seed, replay) {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const answers = [];
+    manualPlayRef.current = { input, seed, answers };
+    setRunning(true);
+    setSimError(null);
+    setPendingDecision(null);
+    setCanUndo(false);
+    if (!replay.length) setSimulatorData(null);
 
     try {
       const engine = new StageEngine(input.config, input.linkConfigs);
@@ -286,16 +366,24 @@ export default function Simulator() {
           isPending: true,
         };
         setSimulatorData({ logs: currentLogs, input });
+        setCanUndo(answers.length > 0);
         return await manualInputCallback(decision, controller.signal);
       };
 
       const ManualStrategy = STRATEGIES["ManualStrategy"];
-      const strategy = new ManualStrategy(engine, wrappedInputCallback);
+      const strategy = new ManualStrategy(
+        engine,
+        replayingCallback(wrappedInputCallback, replay, answers),
+        // Ask which card each random effect takes, to follow the game's.
+        { pickRandom: true },
+      );
       engine.strategy = strategy;
 
+      resetRand(seed);
       const player = new StagePlayer(engine, strategy);
       const result = await player.play();
       setSimulatorData({ logs: result.logs, input });
+      setCanUndo(answers.length > 0);
     } catch (err) {
       if (controller.signal.aborted) return;
       setPendingDecision(null);
@@ -308,7 +396,8 @@ export default function Simulator() {
 
   async function runSimulation() {
     reportUse();
-    countMonthly("simulatorUser");
+    countSimulatorUser();
+    if (fromDex) countUse("dexSimulatorRun");
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
@@ -379,16 +468,38 @@ export default function Simulator() {
     return planPDrinkTurns(engine, engine.strategy);
   }
 
+  // Cards, P-items and the P-idol shipped before the game showed them.
+  const previewNames = useMemo(() => {
+    const pIdol = PIdols.getById(config.idol.pIdolId);
+    const names = [
+      ...loadout.pItemIds.map((id) => PItems.getById(id)),
+      ...loadout.skillCardIdGroups.flat().map((id) => SkillCards.getById(id)),
+    ]
+      .filter((entity) => entity?.preview)
+      .map((entity) => entity.name);
+    if (pIdol?.preview) names.unshift(pIdolLabel(pIdol.id));
+    return [...new Set(names)];
+  }, [config.idol.pIdolId, loadout.pItemIds, loadout.skillCardIdGroups]);
+
   return (
     <div id="simulator_loadout" className={styles.loadoutEditor}>
       <div className={styles.configurator}>
         {stage.preview && <Alert>{t("previewNote")}</Alert>}
-        <StageSelect />
+        {previewNames.length > 0 && (
+          <Alert>
+            {t("entityPreviewNote", { names: previewNames.join("、") })}
+          </Alert>
+        )}
+        <div className={styles.stageRow}>
+          <StageSelect />
+          <IdolRoadStageLines stage={stage} pIdolId={config.idol.pIdolId} />
+        </div>
         <IdolRoadDataNotice stage={stage} pIdolId={config.idol.pIdolId} />
-        <IdolRoadStageLines stage={stage} pIdolId={config.idol.pIdolId} />
         {stage.type == "produceExam" && (
           <>
             <TurnOrder />
+            <StageLesson />
+            {!stage.lesson && <StageCheers />}
             <StagePDrinks
               plannedTurns={
                 simulatorData?.input.config === config
@@ -399,8 +510,10 @@ export default function Simulator() {
             <StageStartStamina />
           </>
         )}
-        {stage.type !== "contest" ? (
-          <Alert>{t("enterPercents")}</Alert>
+        {stage.lesson ? (
+          <Alert>{t("lessonParams")}</Alert>
+        ) : stage.type !== "contest" ? (
+          <p className={styles.percentHint}>{t("enterPercents")}</p>
         ) : (
           <div className={styles.percentRow}>
             <ButtonGroup
@@ -519,6 +632,15 @@ export default function Simulator() {
         </div>
 
         <div data-export-hide="true">
+          {/* Someone opened a shared link: say so, and what to do with it. */}
+          {sharedQuery &&
+            strategy === "HeuristicStrategy" &&
+            !simulatorData &&
+            !running && (
+              <Alert variant="info" className={styles.sharedNote}>
+                {t("sharedNote", { simulate: t("simulate") })}
+              </Alert>
+            )}
           {strategy === "HeuristicStrategy" && (
             <SimulateButton
               running={running}
@@ -546,12 +668,6 @@ export default function Simulator() {
                 : null
             }
           />
-          <a
-            href="https://github.com/gakumas-tools/gakumas-tools/blob/master/gakumas-tools/simulator/CHANGELOG.md"
-            target="_blank"
-          >
-            {t("lastUpdated")}: {process.env.SIMULATOR_UPDATED}
-          </a>
         </div>
       </div>
 
@@ -569,6 +685,8 @@ export default function Simulator() {
                 : pendingDecision
             }
             onDecision={handleDecision}
+            onUndo={canUndo ? undoManualPlay : null}
+            undoLabel={t("undo")}
             idolId={simulatorData.input.idolId}
           />
         )}
@@ -610,6 +728,15 @@ export default function Simulator() {
             }
           />
         </div>
+
+        <a
+          className={styles.updated}
+          href="https://github.com/gakumas-tools/gakumas-tools/blob/master/gakumas-tools/simulator/CHANGELOG.md"
+          target="_blank"
+          data-export-hide="true"
+        >
+          {t("lastUpdated")}: {process.env.SIMULATOR_UPDATED}
+        </a>
       </div>
     </div>
   );

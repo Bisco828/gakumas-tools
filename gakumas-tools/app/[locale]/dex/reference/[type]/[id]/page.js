@@ -4,10 +4,17 @@ import { FaChevronLeft } from "react-icons/fa6";
 import { Customizations, Descriptions } from "gakumas-data";
 import gkImg from "gakumas-images";
 import Image from "@/components/Image";
+import StageUsage from "@/components/StageUsage";
 import { Link } from "@/i18n/routing";
 import c from "@/utils/classNames";
+import { EntityTypes } from "@/utils/entities";
+import { entityUsage, indexEntityUsage } from "@/utils/entityUsage";
+import { connect } from "@/utils/mongodb";
 import { generateMetadataForReference } from "@/utils/metadata";
-import { getReferenceEntity } from "@/utils/referenceEntities";
+import { getReferencePIdol, pIdolPath } from "@/utils/pIdolReference";
+import { getReferenceEntity, referenceType } from "@/utils/referenceEntities";
+import { listRecentRuns } from "@/utils/sharedRuns";
+import { pIdolLabel } from "@/utils/simulationRun";
 import styles from "./page.module.scss";
 
 export async function generateMetadata({ params }) {
@@ -16,6 +23,33 @@ export async function generateMetadata({ params }) {
   if (!entity) notFound();
 
   return await generateMetadataForReference(entity, type, locale);
+}
+
+// Every card's and P-item's tally from the newest listed runs, read once
+// for all their pages and kept a few minutes: there are many pages and few
+// new runs.
+const USAGE_TTL_MS = 10 * 60 * 1000;
+let usageIndex = null;
+
+async function recentUsage() {
+  if (usageIndex && Date.now() - usageIndex.at < USAGE_TTL_MS) {
+    return usageIndex.index;
+  }
+  const { db } = await connect();
+  const index = indexEntityUsage(await listRecentRuns(db));
+  usageIndex = { at: Date.now(), index };
+  return index;
+}
+
+// Who uses this skill card or P-item and with what, or null with too few
+// players, another kind of entity, or no database.
+async function usageOf(type, id) {
+  try {
+    return entityUsage(await recentUsage(), type, id);
+  } catch (error) {
+    console.error("Entity usage:", error.message);
+    return null;
+  }
 }
 
 export default async function EntityPage({ params }) {
@@ -27,12 +61,20 @@ export default async function EntityPage({ params }) {
 
   const t = await getTranslations({ locale, namespace: "EntityPage" });
   const t_dex = await getTranslations({ locale, namespace: "Dex" });
+  const t_stagePage = await getTranslations({ locale, namespace: "StagePage" });
   const category = t_dex(`tabs.${type}`);
   const { icon, details } = gkImg(entity);
   const description = Descriptions.get(entity);
+  const ownerPIdol =
+    entity.sourceType == "pIdol" ? getReferencePIdol(entity.pIdolId) : null;
   const customizations = (entity.availableCustomizations || []).map(
     Customizations.getById,
   );
+  const entityType = referenceType(type);
+  const usage =
+    entityType == EntityTypes.SKILL_CARD || entityType == EntityTypes.P_ITEM
+      ? await usageOf(entityType, entity.id)
+      : null;
 
   return (
     <article className={styles.page}>
@@ -64,10 +106,18 @@ export default async function EntityPage({ params }) {
                 {t_dex(`plans.${entity.plan}`)}
               </span>
             )}
+            {ownerPIdol && (
+              <Link className={styles.tag} href={pIdolPath(ownerPIdol.id)}>
+                {pIdolLabel(ownerPIdol.id)}
+              </Link>
+            )}
             {entity.unlockPlv > 1 && (
               <span className={styles.tag}>
                 {t_dex("unlockPlv", { n: entity.unlockPlv })}
               </span>
+            )}
+            {entity.preview && (
+              <span className={styles.tag}>{t_stagePage("preview")}</span>
             )}
           </div>
         </div>
@@ -98,6 +148,18 @@ export default async function EntityPage({ params }) {
               </li>
             ))}
           </ul>
+        </section>
+      )}
+
+      {usage && (
+        <section className={styles.section}>
+          <h2>{t("usedWith")}</h2>
+          <StageUsage
+            usage={{ ...usage, runs: usage.players }}
+            kinds={["pIdols", "stages"]}
+            note="entityNote"
+            event="entityUsageClicked"
+          />
         </section>
       )}
     </article>

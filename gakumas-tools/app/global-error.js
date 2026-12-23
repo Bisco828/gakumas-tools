@@ -1,11 +1,19 @@
 "use client";
+import { useEffect } from "react";
 import buttonStyles from "@/components/Button/Button.module.scss";
 import errorStyles from "@/components/Error/Error.module.scss";
 import Image from "@/components/Image";
 import c from "@/utils/classNames";
+import { reloadForChunk } from "@/utils/chunkReload";
+import { countUse } from "@/utils/countUse";
+import { errorPageEvents } from "@/utils/featureUse";
 import "./globals.scss";
 
-export default function GlobalError({ retry }) {
+export default function GlobalError({ error, retry }) {
+  useEffect(() => {
+    errorPageEvents(window.location.pathname, error).forEach(countUse);
+    reloadForChunk(error);
+  }, [error]);
   return (
     <html lang="ja">
       <body>

@@ -1,6 +1,8 @@
 import { routing } from "@/i18n/routing";
 import { EVENTS, EVENTS_RELEASED } from "@/utils/events";
 import { alternateLanguages, localePath } from "@/utils/localeUrls";
+import { examPaths } from "@/utils/examReference";
+import { pIdolPaths } from "@/utils/pIdolReference";
 import { referencePaths } from "@/utils/referenceEntities";
 import { stagePaths } from "@/utils/stageReference";
 
@@ -12,6 +14,7 @@ const PATHS = [
   "/calculator/hif",
   "/memory-calculator",
   "/dex",
+  "/dex/new",
   "/dex/reference/skill-cards",
   "/dex/reference/p-items",
   "/dex/reference/p-drinks",
@@ -34,7 +37,9 @@ export default function sitemap() {
     ...PATHS,
     ...(EVENTS_RELEASED ? EVENTS : []).map((event) => `/events/${event.id}`),
     ...referencePaths(),
+    ...pIdolPaths(),
     ...stagePaths(),
+    ...examPaths(),
   ].flatMap((path) =>
     routing.locales.map((locale) => ({
       url: localePath(locale, path, { absolute: true }),

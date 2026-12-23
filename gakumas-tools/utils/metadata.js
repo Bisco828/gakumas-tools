@@ -2,6 +2,8 @@ import { getMessages, getTranslations } from "next-intl/server";
 import { Descriptions } from "gakumas-data";
 import { getStage } from "gakumas-loadout";
 import { SITE_URL, alternateLanguages, localePath } from "@/utils/localeUrls";
+import { pIdolPath } from "@/utils/pIdolReference";
+import { pIdolLabel } from "@/utils/simulationRun";
 import { stagePath, stageTurns } from "@/utils/stageReference";
 import { formatStageNameText } from "@/utils/stages";
 
@@ -64,6 +66,41 @@ export async function generateMetadataForReference(entity, slug, locale) {
     description,
     ogDescription: description,
     twitterCard: "summary_large_image",
+    image: {
+      url: `/api/reference-preview?type=${slug}&id=${entity.id}`,
+      width: 1200,
+      height: 630,
+    },
+  });
+}
+
+// A P-idol's reference page: its card name, rarity, plan and recommended effect.
+export async function generateMetadataForPIdol(pIdol, locale) {
+  const t_meta = await getTranslations({ locale, namespace: "metadata" });
+  const t_dex = await getTranslations({ locale, namespace: "Dex" });
+  const t = await getTranslations({ locale, namespace: "PIdolPage" });
+  const t_stagePage = await getTranslations({ locale, namespace: "StagePage" });
+  const name = pIdolLabel(pIdol.id);
+  const description = t("metaDescription", {
+    name,
+    rarity: pIdol.rarity,
+    plan: t_dex(`plans.${pIdol.plan}`),
+    effect: pIdol.recommendedEffect
+      ? t_stagePage("recommendedEffect", { effect: pIdol.recommendedEffect })
+      : "",
+  });
+  return buildMetadata({
+    locale,
+    path: pIdolPath(pIdol.id),
+    title: `${name} | ${t("category")} - ${t_meta("title")}`,
+    description,
+    ogDescription: description,
+    twitterCard: "summary_large_image",
+    image: {
+      url: `/api/reference-preview?type=p-idols&id=${pIdol.id}`,
+      width: 1200,
+      height: 630,
+    },
   });
 }
 
@@ -92,6 +129,36 @@ export async function generateMetadataForStage(stage, locale) {
     description,
     ogDescription: description,
     twitterCard: "summary_large_image",
+    image: {
+      url: `/api/reference-preview?type=stages&id=${stage.id}&locale=${locale}`,
+      width: 1200,
+      height: 630,
+    },
+  });
+}
+
+// A produce exam's reference page: its turns in the description.
+export async function generateMetadataForExam(exam, locale) {
+  const t_meta = await getTranslations({ locale, namespace: "metadata" });
+  const t_dex = await getTranslations({ locale, namespace: "Dex" });
+  const t_type = await getTranslations({ locale, namespace: "StageSelectModal" });
+  const t = await getTranslations({ locale, namespace: "StagePage" });
+  const { counts, total } = stageTurns(exam);
+  const description = t("examMetaDescription", {
+    name: exam.name,
+    type: t_type("produceExam"),
+    vocal: counts[0],
+    dance: counts[1],
+    visual: counts[2],
+    turns: total,
+  });
+  return buildMetadata({
+    locale,
+    path: stagePath(exam.id),
+    title: `${exam.name} | ${t_dex("tabs.stages")} - ${t_meta("title")}`,
+    description,
+    ogDescription: description,
+    twitterCard: "summary",
   });
 }
 
@@ -168,6 +235,7 @@ function buildMetadata({
   ogDescription,
   twitterCard,
   ownImage = false,
+  image = SITE_IMAGE,
 }) {
   // Only emit canonical/hreflang/og:url when the page's path is known.
   const url =
@@ -189,7 +257,7 @@ function buildMetadata({
       siteName: SITE_NAME,
       locale,
       type: "website",
-      ...(!ownImage && { images: [SITE_IMAGE] }),
+      ...(!ownImage && { images: [image] }),
     },
     twitter: {
       card: twitterCard,

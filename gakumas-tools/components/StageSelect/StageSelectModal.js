@@ -1,7 +1,11 @@
 import { useContext, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { IdolRoad, ProduceExams, Stages } from "gakumas-data";
-import { getProduceExamStage } from "gakumas-loadout";
+import {
+  getLessonStage,
+  getOtherExamStage,
+  getProduceExamStage,
+} from "gakumas-loadout";
 import { IdolConfig } from "gakumas-engine";
 import Alert from "@/components/Alert";
 import ButtonGroup from "@/components/ButtonGroup";
@@ -10,6 +14,7 @@ import StageCustomizer from "@/components/StageCustomizer";
 import LoadoutContext from "@/contexts/LoadoutContext";
 import ModalContext from "@/contexts/ModalContext";
 import c from "@/utils/classNames";
+import { examsForPIdolFirst } from "@/utils/examOrder";
 import { compareStages } from "@/utils/sort";
 import StageSummary from "./StageSummary";
 import styles from "./StageSelect.module.scss";
@@ -22,10 +27,13 @@ const stagesByType = allStages.reduce((acc, stage) => {
   acc[stage.type].push(stage);
   return acc;
 }, {});
-// Produce exams live outside Stages; list them under their own tab.
-stagesByType.produceExam = ProduceExams.getAll().map((exam) =>
-  getProduceExamStage(exam.id),
-);
+// Produce exams live outside Stages; list them under their own tab, then
+// one for an exam with no row, entered by the player, and a lesson.
+stagesByType.produceExam = [
+  ...ProduceExams.getAll().map((exam) => getProduceExamStage(exam.id)),
+  getOtherExamStage(),
+  getLessonStage(),
+];
 
 export default function StageSelectModal() {
   const t = useTranslations("StageSelectModal");
@@ -55,14 +63,19 @@ export default function StageSelectModal() {
 
   // An Idol Road lists only the stages of the loadout P-idol's road. With
   // no P-idol, or one whose road isn't known yet, every stage is listed.
+  const pIdolId = useMemo(() => new IdolConfig(loadout).pIdolId, [loadout]);
   const roadStageIds = useMemo(
-    () => IdolRoad.getStageIds(new IdolConfig(loadout).pIdolId),
-    [loadout],
+    () => IdolRoad.getStageIds(pIdolId),
+    [pIdolId],
   );
 
   let stages = stagesByType[stageType] || [];
   if (stageType == "idolRoad" && roadStageIds) {
     stages = stages.filter((s) => roadStageIds.includes(s.id));
+  }
+  // Produce exams for the loadout P-idol's idol come first.
+  if (stageType == "produceExam") {
+    stages = examsForPIdolFirst(stages, pIdolId);
   }
 
   return (

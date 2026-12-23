@@ -4,14 +4,23 @@ import {
   fixCustomizationGroups,
   serializeCustomizations,
 } from "./customizations";
+import { deserializeCheers, serializeCheers } from "./cheers";
 import { deserializeIds, serializeIds } from "./ids";
 import {
+  customStageOf,
   getDefaultParams,
   getStage,
   knownStageId,
-  produceExamIdOf,
+  isProduceExamStageId,
+  LESSON_STAGE_ID,
   TURN_TYPES,
 } from "./stages";
+
+const LESSON_PARAMS = [
+  ["clearScore", "clear"],
+  ["perfectScore", "perfect"],
+  ["bonusPercent", "bonus"],
+];
 
 const SIMULATOR_BASE_URL = "https://gktools.ris.moe/simulator";
 
@@ -110,12 +119,29 @@ export function loadoutFromSearchParams(searchParams) {
   skillCardIdGroups = skillCardIdGroups || DEFAULTS.skillCardIdGroups;
   customizationGroups = customizationGroups || DEFAULTS.customizationGroups;
 
-  const isProduceExam = !!produceExamIdOf(stageId);
+  const isProduceExam = isProduceExamStageId(stageId);
   stageId = knownStageId(isProduceExam ? stageId : parseInt(stageId, 10));
   const turnTypes = isProduceExam
     ? deserializeTurnTypes(searchParams.get("turns"))
     : null;
   const customStage = turnTypes ? { turnTypes } : {};
+  if (isProduceExam && stageId) {
+    const cheers = deserializeCheers(
+      searchParams.get("cheers"),
+      getStage(stageId, customStage).turnTypes.length,
+    );
+    if (cheers) customStage.cheers = cheers;
+  }
+  // A lesson's lines and stat %: "clear=40&perfect=80&bonus=16.5".
+  if (stageId == LESSON_STAGE_ID) {
+    const entered = { ...customStage };
+    for (const [key, param] of LESSON_PARAMS) {
+      const value = searchParams.get(param);
+      if (value != null && value !== "") entered[key] = Number(value);
+    }
+    // Only what the lesson keeps (valid lines, a % in range).
+    Object.assign(customStage, customStageOf(getStage(stageId, entered)));
+  }
   const pDrinkIds = deserializePDrinkIds(
     isProduceExam ? searchParams.get("drinks") : null
   );
@@ -179,9 +205,19 @@ export function loadoutToSearchParams(loadout) {
   } = loadout;
   const searchParams = new URLSearchParams();
   searchParams.set("stage", stageId);
-  if (produceExamIdOf(stageId)) {
-    const { turnTypes } = getStage(stageId, customStage);
+  if (isProduceExamStageId(stageId)) {
+    const { turnTypes, cheers, cheersEntered } = getStage(
+      stageId,
+      customStage,
+    );
     searchParams.set("turns", serializeTurnTypes(turnTypes));
+    if (cheersEntered) searchParams.set("cheers", serializeCheers(cheers));
+    if (stageId == LESSON_STAGE_ID) {
+      const lesson = getStage(stageId, customStage);
+      for (const [key, param] of LESSON_PARAMS) {
+        if (lesson[key]) searchParams.set(param, lesson[key]);
+      }
+    }
     if (pDrinkIds?.some((id) => id)) {
       searchParams.set("drinks", serializeIds(pDrinkIds));
       if (pDrinkTurns?.some((turn, i) => pDrinkIds[i] && turn > 0)) {

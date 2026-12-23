@@ -8,7 +8,70 @@ export const FEATURE_USE = "featureUse";
 // each in order; then the loadout explorer's searches and what was applied
 // from them: swaps (and candidates added from saved memories or the whole
 // plan), then pairs of saved memories; then Manual play started, and a pick
-// of the simulator's shown in it (move advice).
+// of the simulator's shown in it (move advice); then the simulator opened from
+// a P-idol's or stage's page (a link with from=dex), and run after that; then
+// listing a run on its stage's page from under the result: List pressed,
+// sign-in from it, and listed; then the simulator's sharing: its URL button,
+// Share opened, the loadout link copied (or a result's), image saved, posted
+// to X, and for the result: its part shown signed out or signed in, sign-in
+// from it, and its link made; then the
+// pages for players: a P-idol's page opened, the H.I.F top 100 opened, and a
+// P-idol picked from the home page's newest, then a tap in the home page's
+// current contest season, and a tap on a stage or P-idol page's most used
+// list; then the times a player met a failure: the site's error page shown,
+// and a simulation that failed (its "simulation failed" message); with the
+// error page, which part of the site it was shown on, and whether the page's
+// code failed to load (a chunk gone after a deploy) rather than failed to run.
+// The parts of the site an error page is counted under, by the path's first
+// segment after the locale; anything else counts as Other.
+const ERROR_SECTIONS = {
+  "": "Home",
+  simulator: "Simulator",
+  dex: "Dex",
+  "hif-top100": "Dex",
+  rehearsal: "Rehearsal",
+  memories: "Memories",
+  calculator: "Calculator",
+  "lesson-calculator": "Calculator",
+  "memory-calculator": "Calculator",
+  "produce-rank-calculator": "Calculator",
+  s: "Shared",
+  shared: "Shared",
+};
+const LOCALES = ["en", "ja", "zh-Hans", "ko", "es"];
+
+function errorPageSections() {
+  return [...new Set([...Object.values(ERROR_SECTIONS), "Other"])].map(
+    (section) => `errorPage${section}`,
+  );
+}
+
+/** Whether an error is the page's code failing to load (a chunk or module
+ * gone, as after a deploy) rather than the code failing as it ran. */
+export function isChunkLoadError(error) {
+  const text = `${error?.name || ""} ${error?.message || ""}`;
+  return /ChunkLoadError|Loading (CSS )?chunk|dynamically imported module|Importing a module script failed/i.test(
+    text,
+  );
+}
+
+/** The events to count when the error page is shown at `pathname` for
+ * `error`: that it was shown, where, and whether the code failed to load. */
+export function errorPageEvents(pathname, error) {
+  const segments = String(pathname || "/")
+    .split("/")
+    .filter(Boolean);
+  if (LOCALES.includes(segments[0])) segments.shift();
+  const section = Object.hasOwn(ERROR_SECTIONS, segments[0] || "")
+    ? ERROR_SECTIONS[segments[0] || ""]
+    : "Other";
+  return [
+    "errorPageShown",
+    `errorPage${section}`,
+    ...(isChunkLoadError(error) ? ["errorPageChunk"] : []),
+  ];
+}
+
 export const FEATURE_EVENTS = [
   "rehearsalTabOpened",
   "rehearsalResultsAdded",
@@ -29,15 +92,67 @@ export const FEATURE_EVENTS = [
   "explorerApplied",
   "explorerMemoryCandidates",
   "explorerPlanCandidates",
-  "explorerPairsRun",
-  "explorerPairsApplied",
   "manualPlayStarted",
   "manualSuggestionsShown",
+  "manualPlayUndo",
+  "dexSimulatorOpened",
+  "dexSimulatorRun",
+  "stageListStarted",
+  "stageListSignIn",
+  "stageListed",
+  "simulatorUrlCopied",
+  "simulatorShareOpened",
+  "shareLinkCopied",
+  "shareImageSaved",
+  "shareToX",
+  "shareResultSignedOut",
+  "shareResultShown",
+  "shareResultSignIn",
+  "shareResultMade",
+  "pIdolPageOpened",
+  "hifTop100Opened",
+  "homeNewestClicked",
+  "homeSeasonClicked",
+  "stageUsageClicked",
+  "pIdolUsageClicked",
+  "entityUsageClicked",
+  "errorPageShown",
+  "simulationFailed",
+  ...errorPageSections(),
+  "errorPageChunk",
 ];
 
 // Counted once a month per browser (utils/countUse.js countMonthly), so each
 // month's count is how many browsers did it: overall use, still with no ids.
-export const MONTHLY_EVENTS = ["simulatorUser"];
+// simulatorUserReturning: those of them that also ran it the month before.
+// simulatorStage<Type> (and its Returning): those that ran it on a stage of
+// that type, so a month's counts say which kinds of stage players simulate.
+export const SIMULATOR_STAGE_TYPES = [
+  "contest",
+  "linkContest",
+  "idolRoad",
+  "produceExam",
+  "event",
+  "custom",
+];
+
+const stageEvent = (type) =>
+  `simulatorStage${type[0].toUpperCase()}${type.slice(1)}`;
+
+export const MONTHLY_EVENTS = [
+  "simulatorUser",
+  "simulatorUserReturning",
+  ...SIMULATOR_STAGE_TYPES.flatMap((type) => [
+    stageEvent(type),
+    `${stageEvent(type)}Returning`,
+  ]),
+];
+
+/** The monthly event for running the simulator on a stage of `type`
+ * ("idolRoad" → "simulatorStageIdolRoad"), or null for a type not counted. */
+export function simulatorStageEvent(type) {
+  return SIMULATOR_STAGE_TYPES.includes(type) ? stageEvent(type) : null;
+}
 
 /** The calendar month of a date (UTC), as "2026-11". */
 export function utcMonth(date) {

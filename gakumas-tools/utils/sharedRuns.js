@@ -380,6 +380,70 @@ export async function listBestRunPerAccount(db, stageId, limit = STAGE_RUNS_LIMI
   }));
 }
 
+/**
+ * The newest listed run from each account that uses this P-idol, on any
+ * stage, newest first, as anyone may see them: never their owners. Scores
+ * on different stages don't compare, so each account's newest run stands for
+ * it. Uses the { listed: 1, pIdolId: 1, createdAt: -1 } index.
+ */
+export async function listPIdolRuns(db, pIdolId, limit = STAGE_RUNS_MAX) {
+  if (!(Number.isSafeInteger(pIdolId) && pIdolId > 0)) return [];
+  const count = Math.min(Math.max(1, Math.floor(limit) || 1), STAGE_RUNS_MAX);
+  const newest = { createdAt: -1 };
+  const project = { _id: 1, createdAt: 1, serverStats: 1 };
+  for (const field of PUBLIC_FIELDS) project[field] = 1;
+  const docs = await db
+    .collection(SHARED_RUNS)
+    .aggregate([
+      { $match: { listed: true, pIdolId } },
+      { $sort: newest },
+      { $group: { _id: "$userId", run: { $first: "$$ROOT" } } },
+      { $replaceRoot: { newRoot: "$run" } },
+      { $sort: newest },
+      { $limit: count },
+      { $project: project },
+    ])
+    .toArray();
+  return docs.map((doc) => ({
+    id: doc._id,
+    ...publicFields(doc),
+    stats: withoutVersion(doc.serverStats),
+    createdAt: doc.createdAt,
+  }));
+}
+
+export const RECENT_RUNS_MAX = 1000;
+
+/**
+ * The newest listed runs, newest first, up to limit: what each uses and
+ * where, for tallies across the site. Each run's account is a number that
+ * only tells this call's runs apart (the same number, the same account);
+ * the owner never leaves here. Uses the { listed: 1, createdAt: -1 } index.
+ */
+export async function listRecentRuns(db, limit = RECENT_RUNS_MAX) {
+  const count = Math.min(Math.max(1, Math.floor(limit) || 1), RECENT_RUNS_MAX);
+  const projection = { _id: 1, userId: 1, pIdolId: 1, createdAt: 1 };
+  for (const field of PUBLIC_FIELDS) projection[field] = 1;
+  const docs = await db
+    .collection(SHARED_RUNS)
+    .find({ listed: true }, { projection })
+    .sort({ createdAt: -1, _id: -1 })
+    .limit(count)
+    .toArray();
+  const accounts = new Map();
+  return docs.map((doc) => {
+    const key = String(doc.userId);
+    if (!accounts.has(key)) accounts.set(key, accounts.size + 1);
+    return {
+      id: doc._id,
+      account: accounts.get(key),
+      pIdolId: doc.pIdolId ?? null,
+      ...publicFields(doc),
+      createdAt: doc.createdAt,
+    };
+  });
+}
+
 /** A season's board: [{ stageId, runs }] for each of its stages, in order. */
 export async function listSeasonBoard(db, season, limit = STAGE_RUNS_LIMIT) {
   return Promise.all(

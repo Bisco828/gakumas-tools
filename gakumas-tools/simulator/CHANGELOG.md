@@ -16,6 +16,43 @@ All notable changes to the contest simulator will be documented in this file.
 
 
 
+## 2026-12-21
+
+- Add preview of garakuta road Kotone and Mao
+- Add preview of garakuta road yume
+- Add preview of garakuta road sayaka
+
+## 2026-12-14
+
+- Add preview of kaisou lullaby misuzu
+
+## 2026-12-11
+
+- Cheers now show for every listed exam: the 初 レギュラー 最終試験 exams of 十王星南, 倉本千奈, 紫雲清夏 and 篠澤広 listed none though their cheers counted. Cheers can now give 全力値, 好調, 絶好調, 集中 and やる気, and hold the conditions 全力になった回数, 好調状態, 好調のターン, 集中 and 元気
+
+## 2026-12-08
+
+- Shared lesson runs show the lesson readout (CLEAR, PERFECT, turns and parameter gain) on their share page
+- Add Lesson to the Produce exam tab: enter the lesson's turns, CLEAR and PERFECT and your parameter bonus to see how often runs reach each line, the turns they take (the lesson ends at its last line) and the parameter gained (score + score × bonus %, rounded down)
+- Add Target score under the results: enter a score (a lesson's Perfect line, an exam's pass line, a rank border) to see how many runs reach it; it is remembered per stage
+- Update shirube temari
+- Update shirube rinami
+- Add shirube temari portrait
+- Add shirube rinami portrait
+
+## 2026-12-07
+
+- Add preview of shirube temari
+- Add preview of shirube rinami
+- Manual play now asks which card a random effect took (a random card upgraded, moved, held, removed or used), so you can match the game; pick none to leave it random
+- Manual play now also asks which card 花萌ゆ季節 or 初星スペシャル青汁 added to the hand; leave it blank for random
+
+## 2026-12-06
+
+- Fix Manual play stopping with an error when 恩に報いる一番星 asks which cards to grow: it now asks you to pick them
+- Cheers can now hold the conditions exams show (温存になった回数, 強気になった回数, 強気の場合) and Score+
+- Add Other exam to the Produce exam tab, for exams not listed: enter the turns and cheers your exam shows, and your percentages
+
 ## 2026-12-03
 
 - Add contest season 57 preview

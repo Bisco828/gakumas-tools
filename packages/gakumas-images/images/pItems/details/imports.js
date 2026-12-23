@@ -521,7 +521,12 @@ import image_520 from "./520.png";
 import image_521 from "./521.png";
 import image_522 from "./522.png";
 import image_523 from "./523.png";
+import image_524 from "./524.png";
 import image_525 from "./525.png";
+import image_526 from "./526.png";
+import image_527 from "./527.png";
+import image_528 from "./528.png";
+import image_529 from "./529.png";
 import image_568 from "./568.png";
 import image_572 from "./572.png";
 import image_574 from "./574.png";
@@ -533,6 +538,7 @@ import image_635 from "./635.png";
 import image_688 from "./688.png";
 import image_692 from "./692.png";
 import image_694 from "./694.png";
+import image_695 from "./695.png";
 
 const IMAGES = {
   '1': image_1,
@@ -1058,7 +1064,12 @@ const IMAGES = {
   '521': image_521,
   '522': image_522,
   '523': image_523,
+  '524': image_524,
   '525': image_525,
+  '526': image_526,
+  '527': image_527,
+  '528': image_528,
+  '529': image_529,
   '568': image_568,
   '572': image_572,
   '574': image_574,
@@ -1070,6 +1081,7 @@ const IMAGES = {
   '688': image_688,
   '692': image_692,
   '694': image_694,
+  '695': image_695,
 };
 
 export default IMAGES;

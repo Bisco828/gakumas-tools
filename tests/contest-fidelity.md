@@ -25,6 +25,10 @@ training replay in `training-fidelity.md` checks those.
   turn drew, read from 手札情報, before its start effects changed them. The
   harness puts them on top of the deck before the turn starts, so effects on
   the drawn hand are checked. Use it with `skillCardIds`.
+- `plays[].actions[].inHand` (optional): the other cards in hand when that
+  card was played, read from 手札情報. Otherwise the harness puts only the
+  played card in hand, so a card that changes the hand (upgrades it, say)
+  sees just itself. Use it with `skillCardIds`.
 - `displayedPercents`: the multiplier the game showed for each turn type.
 - `plays[].actions[]`: each card played, by `cardId` and `name`, or a skipped
   action with `cardId: null`; `expected`,
@@ -518,3 +522,109 @@ on turns 4 and 5, and ends with 初めての未来+; 叶えたい夢 is not play
 fourth plays 今日もおはよう on turns 1, 3, 8 and 10, リスタート on turns 2, 4
 and 9, 叶えたい夢 on turn 5, 初めての未来+ on turn 7 and 可愛い仕草 on turn 12.
 Score is checked, after each turn's 好印象 tick.
+
+## Contest S57 rehearsals
+
+Free contest rehearsals, one play each.
+
+Stage 1 (`stageId` 218): 初星オブジェ（銀）. After a mental card, if 好調 is
+at 8 turns or more, 集中+6, then スコア+10 five turns later and +10 six turns
+later, three times a stage. The g1881 plays never reach 好調 8, so it doesn't
+fire there; the g1915 plays below show it firing and landing. `contest-rehearsal-s57-g1881-s1u1` is Fighting My Way 花海咲季 (体力 47;
+panel 902/577/1187%) with 共に戦うタオル, ending at 2,332. It checks the whole
+play (turns 1–12, 13 actions) from the 詳細ログ: 好調 from 前途洋々 and
+大声援, 集中 from 表情の基本, 眼力 and 情熱ターン, and the scores of ファンサ,
+トークタイム, 絶対に負けない and 試行錯誤. `contest-rehearsal-s57-g1881-s1u2`
+is 日々、発見的ステップ！ 倉本千奈 (体力 23; panel 630/252/321%) with
+ときめきのいっぱい, ending at 797. It checks the whole play (turns 1–12, 14
+actions): 夏夜に咲く思い出+ on turn 1, 絶好調 from お茶会へようこそ♪, コスト
+軽減 from ファーストステップ, and ときめきのいっぱい at turn 12's start (342 →
+603, 体力 15 → 13), which turn 11's action checks because `expected` is read
+after the turn ends. お茶会へようこそ♪ draws a card; neither fixture lists
+hands, since no card played depends on the rest of the hand. Decrementing buffs
+(好調) are checked mid-turn or from the next turn's log, since a buff gained
+this turn doesn't tick down at its end.
+
+The four g1915 plays (two rehearsals, r1 and r2) give each turn's drawn `hand`
+from the 手札情報 frames U-h02..U-h12. `contest-rehearsal-s57-g1915-s1u1` is
+Tame-Lie-One-Step 紫雲清夏 (体力 36; panel 330/555/486%), ending at 1,604. 銀
+fires twice on turn 8, after 楽観的 (集中 5 → 11) and after 表情の基本 (集中
+11 → 19); its スコア+10s would land after turn 12, so none shows.
+`contest-rehearsal-s57-g1915-r2-s1u1` is the same idol, ending at 3,562: 銀
+fires on turns 5, 6 and 7 and its five landings show in the log as
+初星オブジェ（銀） lines, one on turn 10 (+295 at 555%) and two each on turns 11
+(+175 at 330%) and 12 (+258 at 486%). Each is (10 + 集中 25) × 1.5 for 好調 =
+52.5, rounded up to 53, then × the turn's %, rounded up, so the +10 takes 集中
+and 好調 like any card's score. `contest-rehearsal-s57-g1915-s1u2` (ending at
+1,107) and `contest-rehearsal-s57-g1915-r2-s1u2` (ending at 1,077) are
+日々、発見的ステップ！ 倉本千奈 (体力 23; panel 630/252/321%) with
+ときめきのいっぱい; 銀 fires on turn 10 in both, and 夏夜に咲く思い出+ fires on
+turns 6 and 11. A card in hand on two straight turns is listed twice in
+`skillCardIds`, since the harness can't redraw the card being played.
+
+Stage 2 (`stageId` 219): 初星ライト（紫）. The first time an active card
+follows another active card, the next active card that isn't L is used twice
+(スキルカード追加発動), the やる気 multiplier becomes 2.5 and 元気 rises by 2. This
+happens once a stage. `contest-rehearsal-s57-s2u1` is 初声 花海咲季
+(535/760/1645, 体力 38; panel 826/559/1667%) with 初声の証・咲季,
+迷子のお呼び出し and 星のリトルプリンス, ending at 5,022. Turn 5 plays the
+active card 気分転換, so turn 6's ラブリーウインク is used twice (元気 13 → 28).
+迷子のお呼び出し adds 本番前夜+ on turn 1, so `skillCardIds` leave it out, as in
+`contest-rehearsal-s56-kotone-m15`; turn 10 plays that copy. The deck is the 19
+cards that the 手札情報 frames U-h02..U-h12 show drawn, two 幸せな時間 among
+them. Each turn from 2 to 12 gives its drawn `hand` (named in `handCapture`).
+Turn 2's hand has 意識の基本 and 表現の基本 in base form, because
+ダメダメクッキング+ on turn 1 upgrades the drawn hand at turn 2's start. So the
+replay only finds 意識の基本+ to play on turn 2, and 表現の基本+ in turn 8's
+hand, if that upgrade happened.
+
+`contest-rehearsal-s57-g1894-s2u1` is a second play of that unit, with the
+same deck and P-items, ending at 4,862. Turn 1 plays 本番前夜+; turn 8's
+ダメダメクッキング+ upgrades turn 9's drawn hand, so turn 9 plays 幸せな時間+.
+Turns 2 to 12 give each drawn `hand` (U-h02..U-h12), and the draws fit the 19
+cards: the first pass ends at turn 7's ふれあい+. Besides score it checks 好印象,
+やる気 and 元気 where the log shows them. `expected` is read after the turn ends,
+so 元気 includes the next turn's start, e.g. 星のリトルプリンス's +2 on a
+ビジュアル turn.
+
+`contest-rehearsal-s57-g1894-s2u2` is 初陣 秦谷美鈴 5334 with 5364
+(1155/254/303, 体力 32; panel 1451/238/388%) with 初陣の証・美鈴, ending at 364.
+初星ライト（紫） fires on turn 4's もう少しだけ+ (元気 0 → 30, score 35 → 94), after
+初陣の証・美鈴's 発動予約 (やる気 3 → 11) at that turn's start. The loadout frame
+doesn't show the whole deck, so, as in `contest-rehearsal-s56-misuzu-5334-5364`,
+`skillCardIds` are the cards played, with two 表現の基本 (used on turns 10 and
+11), and no `hand`. It checks score each turn and やる気 where the log shows it.
+
+Stage 3 (`stageId` 220): 初星フラッグ（青）, as S56's 195. When a card that
+sets 強気 is used, it adds 全力値 5 and grows the card (+25 score, +1 hit),
+twice a stage. `contest-rehearsal-s57-s3u1` is ゆっくり、一歩ずつ 秦谷美鈴
+(1685/638/836, 体力 32; panel 2147/485/981%) with そよ風に揺れる髪飾り and
+星のリトルプリンス. Its full play ended at 27,801, but the fixture checks only
+turns 1–2:
+- turn 1's 休み休み、前へ (into のんびり)
+- turn 2's はげしく, which scores 1,074 with 全力値 0 → 5 from the flag
+- スパート (全力値 6, のんびり, 体力 22).
+It stops there because turn 3's ティーパーティ+ draws a card and upgrades the
+hand, and no frame shows turn 3's full drawn hand. The log names the drawn
+カウントダウン and the upgraded アッチェレランド and カウントダウン, but not the
+third card.
+
+`contest-rehearsal-s57-g1886-s3u1` is a second play of the same unit, ending
+at 31,081. This time ティーパーティ+ is played on turn 2. It draws カウントダウン,
+which `hand` lists as a fourth card, and turn 2 then plays カウントダウン+. The
+flag fires on turn 3's はげしく (491, 全力値 0 → 5) and turn 5's せーのっ！
+(全力値 6 → 11). The 19-card deck is proven by two reshuffles: turn 7 draws
+again from a fresh pass, and so does turn 11's third card. Turn 8's frame
+(U-h08) shows two アピールの基本+ in hand, upgraded by turn 2's ティーパーティ+,
+so turn 2 names them in `inHand` and turn 8's `hand` gives the + form. The
+fixture checks the whole play (turns 1–12, 19 actions) to 31,081.
+
+`contest-rehearsal-s57-g1886-s3u2` is 学園生活 雨夜燕 (435/661/249, 体力 31;
+panel 613/448/329%) with はばたくブローチ and ひとりだちシューズ, ending at
+1,996. It checks the whole play (turns 1–12, 16 actions, two of them
+スキルカード未使用). The flag fires on turn 3's はげしく (全力値 3 → 8) and turn
+8's プライドの塊 (全力値 2 → 7), each time growing both cards, so turn 8's
+プライドの塊 hits three times (389 → 1,787). Leaving 温存 gives 熱意 5 on turn 3;
+はばたくブローチ then adds 熱意追加, so turn 8's 熱意 is 8. 全力 starts on turns 5
+(全力値 10 → 0) and 12 (11 → 1). ひとりだちシューズ restores 体力 5 → 10 at turn
+10's start, which turn 9's skip checks.

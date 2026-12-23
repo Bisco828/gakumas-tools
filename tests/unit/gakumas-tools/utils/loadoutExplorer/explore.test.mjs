@@ -5,6 +5,10 @@ import { IdolConfig, IdolStageConfig, StageConfig } from "gakumas-engine";
 import { loadSuite, loadoutFromQuery, silenceConsole } from "../../../../lib.mjs";
 import { scoreLoadoutRuns } from "../../../../../gakumas-tools/simulator/index.js";
 import {
+  composeCandidates,
+  composeLocks,
+} from "../../../../../gakumas-tools/utils/loadoutExplorer/moves.js";
+import {
   bestOfEach,
   explore,
   finalRuns,
@@ -12,17 +16,22 @@ import {
 
 function scorerFor(loadout) {
   const stage = new StageConfig(Stages.getById(loadout.stageId));
-  return (loadouts, seed, runs) =>
-    Promise.all(
-      loadouts.map((l) =>
-        scoreLoadoutRuns(
+  // One loadout at a time, as a worker plays them: the engine has one random
+  // stream, so loadouts played together would draw from each other's seeds.
+  return async (loadouts, seed, runs) => {
+    const scores = [];
+    for (const l of loadouts) {
+      scores.push(
+        await scoreLoadoutRuns(
           new IdolStageConfig(new IdolConfig(l), stage, l.enterPercents),
           null,
           "HeuristicStrategy",
           { seed, from: 0, count: runs },
         ),
-      ),
-    );
+      );
+    }
+    return scores;
+  };
 }
 
 // Suite loadouts and a card in each deck whose + version is a candidate,
@@ -103,4 +112,41 @@ test("bestOfEach keeps each candidate at its first (best) slot", () => {
     { slot: "c0.2", id: 293, customizations: {} },
   ];
   assert.deepEqual(bestOfEach(moves).map((m) => m.slot), ["c0.1", "c0.4", "i1", "c0.2"]);
+});
+
+test("メモリー合成 (depth 1, keep every single): every pair is ranked, 500 runs each", async () => {
+  const loadout = {
+    stageId: 193,
+    params: [2000, 800, 2700, 50],
+    pItemIds: [75, 71, 82, 404],
+    skillCardIdGroups: [
+      [874, 131, 127, 297, 521, 778],
+      [872, 617, 299, 305, 173, 181],
+    ],
+    customizationGroups: [
+      [{}, {}, { 36: 1, 55: 1 }, {}, {}, {}],
+      [{}, {}, {}, { 46: 1 }, {}, {}],
+    ],
+  };
+  const candidates = composeCandidates({ cards: [{ id: 96 }, { id: 1 }, { id: 3 }] });
+  const locks = composeLocks(loadout, 0);
+  const calls = [];
+  const result = await explore(loadout, candidates, {
+    locks,
+    depth: 1,
+    keep: Infinity,
+    // A loadout scores the sum of its first group's ids, the same every run.
+    scoreBatch: async (ls, seed, runs) => {
+      calls.push({ configs: ls.length, runs });
+      return ls.map((l) => Array(runs).fill(l.skillCardIdGroups[0].reduce((a, b) => a + b, 0)));
+    },
+  });
+  // 4 open slots (c0.1, c0.3, c0.4, c0.5) x 3 候補 = 12 pairs, each a single swap.
+  assert.equal(result.singles, 12);
+  const rows = result.rows.filter((r) => !r.current);
+  assert.equal(rows.length, 12);
+  assert.ok(rows.every((r) => r.config.length == 1));
+  // Played once, in the final: no halving cut, no combinations.
+  assert.deepEqual(calls, [{ configs: 13, runs: 500 }]);
+  assert.equal(result.runs, 500);
 });
