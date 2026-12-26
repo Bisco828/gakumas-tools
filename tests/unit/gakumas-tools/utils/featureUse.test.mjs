@@ -87,6 +87,15 @@ test("the simulator opened from a dex page, and run after, are counted", () => {
   }
 });
 
+test("a shared link's run starting on its own is counted apart", () => {
+  assert.ok(FEATURE_EVENTS.includes("sharedAutoRun"));
+  assert.equal(
+    featureUseWrite("sharedAutoRun", new Date("2026-12-24T00:00:00Z")).filter
+      ._id,
+    "2026-W52:sharedAutoRun",
+  );
+});
+
 test("the steps of listing a run on its stage's page are counted", () => {
   for (const event of ["stageListStarted", "stageListSignIn", "stageListed"]) {
     assert.ok(FEATURE_EVENTS.includes(event));
@@ -120,6 +129,9 @@ test("the player pages' use is counted weekly", () => {
     "pIdolPageOpened",
     "hifTop100Opened",
     "homeNewestClicked",
+    "whatsNewShown",
+    "whatsNewClicked",
+    "whatsNewDismissed",
   ]) {
     assert.ok(FEATURE_EVENTS.includes(event));
     assert.equal(
@@ -224,4 +236,21 @@ test("the error page counts where it was shown, and a chunk that failed to load"
       assert.ok(featureUseWrite(event, new Date()), event);
     }
   }
+});
+
+test("each weekly simulator event is counted in its week, and nothing else is", async () => {
+  const { featureUseWrite, weeklySimulatorEvent, SIMULATOR_ENTRIES } =
+    await import("../../../../gakumas-tools/utils/featureUse.js");
+  const now = new Date("2026-12-24T00:00:00Z");
+  for (const kind of ["Visitor", "User"]) {
+    for (const entry of SIMULATOR_ENTRIES) {
+      const event = weeklySimulatorEvent(kind, entry);
+      for (const e of [event, `${event}Returning`]) {
+        assert.equal(featureUseWrite(e, now)?.filter._id, `2026-W52:${e}`);
+      }
+    }
+  }
+  assert.equal(weeklySimulatorEvent("Player", "dex"), null);
+  assert.equal(weeklySimulatorEvent("User", "home"), null);
+  assert.equal(featureUseWrite("simulatorWeekUserHome", now), null);
 });
