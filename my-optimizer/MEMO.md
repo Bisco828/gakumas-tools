@@ -1,12 +1,11 @@
-cat << 'EOF' > my-optimizer/MEMO.md
-# 学マス コンテスト自動最適化 毎シーズン手順
+# 学マス コンテスト自動最適化 毎シーズン手順（ローカルPC版）
 
 ---
 
 ## 1. 本家の最新データを取り込む（新ステージ・新キャラ反映）
 
 ```bash
-git pull upstream master && pnpm install
+git pull --no-rebase --no-edit upstream master && pnpm install
 ```
 
 ---
@@ -19,8 +18,8 @@ git pull upstream master && pnpm install
 # 末尾20件を表示
 tail -n 20 packages/gakumas-data/csv/stages.csv
 
-# キーワード（例: 57 やステージ名）で絞り込み
-grep -i "57" packages/gakumas-data/csv/stages.csv
+# キーワード（例: 58 やステージ名）で絞り込み
+grep -i "58" packages/gakumas-data/csv/stages.csv
 ```
 
 調べた3つのIDを `my-optimizer/auto-config.json` の `"stageIds"` に記入して保存します（`Ctrl + S`）。
@@ -89,6 +88,8 @@ node --no-warnings --loader ./scripts/extensionless-loader.mjs my-optimizer/auto
 node --no-warnings --loader ./scripts/extensionless-loader.mjs my-optimizer/auto-optimize.mjs all owned stage
 ```
 
+> **結果をテキストファイルにも同時保存したいとき**: コマンドの末尾に `| tee my-optimizer/result.txt` を付ける。
+
 <details>
 <summary><strong>ステージ個別指定コマンド一覧（クリックで展開）</strong></summary>
 
@@ -124,12 +125,10 @@ node --no-warnings --loader ./scripts/extensionless-loader.mjs my-optimizer/auto
 
 ---
 
-## 6. 終了後の停止・バックアップ・無料枠管理
+## 6. 終了後のバックアップ
 
-- **GitHubへバックアップ**（`my-optimizer` フォルダごと保存）:
+- **GitHubへバックアップ**（`my-optimizer` フォルダを保存）:
   ```bash
   git add my-optimizer && git commit -m "update optimizer and memo" && git push
   ```
-- **Codespaceの停止**: 作業が終わったら左下の `>< Codespaces` → **`Stop Current Codespace`** で停止する（放置によるコア時間消費を防止 / `Default idle timeout` も15分設定推奨）。
-- **残り枠の確認**: [GitHub Billing (Codespaces)](https://github.com/settings/billing) から今月のコア時間・ストレージ使用量を確認。
-EOF
+- **作業終了**: ローカルPC運用なので、コマンドが終わったらそのまま VS Code を閉じるだけでOKです。

@@ -1573,7 +1573,7 @@ if (!isMainThread) {
         ? [{ id: stageIds[target - 1], label: `ステージ${target}` }]
         : [{ id: Number(target), label: `ステージ(ID:${target})` }];
 
-  const workerCount = Math.max(1, Math.min(cfg.search?.workers ?? cpus().length, 8));
+  const workerCount = Math.max(1, Math.min(cfg.search?.workers ?? cpus().length, 20));
   evalPool = new EvalPool(workerCount);
   console.log(`[並列実行] ワーカー数: ${workerCount} / 上位再確認(confirmTopK): ${cfg.search?.confirmTopK ?? 3}`);
 
