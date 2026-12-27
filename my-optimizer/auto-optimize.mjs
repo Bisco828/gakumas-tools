@@ -413,7 +413,7 @@ if (!isMainThread) {
 
       const currentCombinedAvg = (currentScore + curVerify.avg) / 2;
       const candCombinedAvg = (bestScore + candVerify.avg) / 2;
-      if (candCombinedAvg <= currentCombinedAvg) return null;
+      if (candVerify.avg <= curVerify.avg || candCombinedAvg <= currentCombinedAvg) return null;
 
       return { candidate: best, score: Math.round(candCombinedAvg) };
     }
@@ -519,8 +519,9 @@ if (!isMainThread) {
       { loadout: toLoadout(baseLoadout, beforeState), runs: verifyRuns, seed },
       { loadout: toLoadout(baseLoadout, afterState), runs: verifyRuns, seed },
     ]);
-    if (afterRes.avg < beforeRes.avg) {
-      console.log("  [検算ロールバック:" + label + "] " + beforeRes.avg + " -> " + afterRes.avg + " (低下のため変更を破棄)");
+    const minGain = Math.round(beforeRes.avg * 0.002);
+    if (afterRes.avg <= beforeRes.avg + minGain) {
+      console.log("  [検算ロールバック:" + label + "] " + beforeRes.avg + " -> " + afterRes.avg + " (有意な改善なし/必要+" + (minGain + 1) + "のため破棄)");
       return beforeState;
     }
     console.log("  [検算OK:" + label + "] " + beforeRes.avg + " -> " + afterRes.avg + " (+" + (afterRes.avg - beforeRes.avg) + ")");
@@ -1341,10 +1342,36 @@ if (!isMainThread) {
       Math.max(opts.confirmTopK, 3),
       opts.fastMargin
     );
-    const fullOpt = await verifyOrRollback(idolLoadout, refinedOpt, fullOptRaw, verifyRuns, 7005, "最終Pアイテム");
+    let fullOpt = await verifyOrRollback(idolLoadout, refinedOpt, fullOptRaw, verifyRuns, 7005, "最終Pアイテム");
 
+    const stageSnapshots = [
+      { label: "初期構成", state: startState },
+      { label: "デッキ探索", state: deckOpt },
+      { label: "カスタム最適化", state: customOpt },
+      { label: "サポカ再最適化", state: supportOpt },
+      { label: "仕上げ再探索", state: refinedOpt },
+      { label: "最終Pアイテム", state: fullOpt },
+    ];
+    const uniqueSnapshots = [];
+    for (const snap of stageSnapshots) {
+      if (!isWithinMaxCost(snap.state)) continue;
+      if (!uniqueSnapshots.some((u) => isSameState(u.state, snap.state))) uniqueSnapshots.push(snap);
+    }
+    if (uniqueSnapshots.length === 0) uniqueSnapshots.push({ label: "最終Pアイテム", state: fullOpt });
+    const snapResults = await evaluateBatch(uniqueSnapshots.map((s) => ({ loadout: toLoadout(idolLoadout, s.state), runs: opts.finalRuns, seed: FINAL_EVAL_SEED })));
+    let bestSnapIdx = 0;
+    for (let i = 1; i < snapResults.length; i++) {
+      if (snapResults[i].avg > snapResults[bestSnapIdx].avg) bestSnapIdx = i;
+    }
+    const chosenSnap = uniqueSnapshots[bestSnapIdx];
+    const finalStats = snapResults[bestSnapIdx];
+    if (!isSameState(chosenSnap.state, fullOpt)) {
+      const fullIdx = uniqueSnapshots.findIndex((s) => isSameState(s.state, fullOpt));
+      const fullAvg = fullIdx >= 0 ? snapResults[fullIdx].avg : "?";
+      console.log("  [最終選抜] 最終状態より「" + chosenSnap.label + "」が優秀なため採用 (" + fullAvg + " -> " + finalStats.avg + ")");
+      fullOpt = chosenSnap.state;
+    }
     const finalLoadout = toLoadout(idolLoadout, fullOpt);
-    const finalStats = await evaluate(finalLoadout, opts.finalRuns, FINAL_EVAL_SEED);
     const [vo, da, vi] = idolLoadout.params;
 
     return {
