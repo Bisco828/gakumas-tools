@@ -1234,7 +1234,7 @@ if (!isMainThread) {
             if (ownCard) state.cards[0] = ownCard.id;
             if (subCard) state.cards[6] = subCard.id;
             const label = ownCards.length > 1 && ownCard ? `${tplName} / ${ownCard.name}` : tplName;
-            evalEntries.push({ state, tplName: label, loadout: toLoadout(idolLoadout, state), runs: 100, seed: 1 });
+            evalEntries.push({ state, tplName: label, loadout: toLoadout(idolLoadout, state), runs: 250, seed: 1 });
           }
         }
       }
@@ -1278,7 +1278,7 @@ if (!isMainThread) {
     subCardPool,
     opts,
   }) {
-    const verifyRuns = Math.min(opts.finalRuns || 500, Math.max(opts.confirmRuns || 200, 300));
+    const verifyRuns = Math.min(opts.finalRuns || 500, Math.max((opts.confirmRuns || 200) * 2, 600));
     const deckOptRaw = await optimizeDeck(
       idolLoadout,
       startState,
@@ -1454,7 +1454,7 @@ if (!isMainThread) {
               const cand = structuredClone(baseInit);
               cand.cards[0] = oc.id;
               cand.cards[6] = sc.id;
-              initEntries.push({ state: cand, loadout: toLoadout(idolLoadout, cand), runs: 30, seed: 1 });
+              initEntries.push({ state: cand, loadout: toLoadout(idolLoadout, cand), runs: 150, seed: 1 });
             }
           }
           const initResults = await evaluateBatch(initEntries);
@@ -1501,8 +1501,8 @@ if (!isMainThread) {
           const pairA = makePair(ownCards[0], ownCards[1]);
           const pairB = makePair(ownCards[1], ownCards[0]);
           const [resA, resB] = await evaluateBatch([
-            { loadout: toLoadout(idolLoadout, pairA), runs: 50, seed: 1 },
-            { loadout: toLoadout(idolLoadout, pairB), runs: 50, seed: 1 },
+            { loadout: toLoadout(idolLoadout, pairA), runs: 200, seed: 1 },
+            { loadout: toLoadout(idolLoadout, pairB), runs: 200, seed: 1 },
           ]);
 
           const bothRes = await runPipeline({

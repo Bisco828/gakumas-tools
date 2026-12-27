@@ -15,16 +15,19 @@
   "supportBonus": 0.1,
   "pIdolIds": "auto",
   "onlyOwned": true,
-  "autoTopNAll": 10,
-  "autoTopNOwned": 5,
+  "autoTopNAll": 15,
+  "autoTopNOwned": 8,
   "search": {
-    "passes": 2,
-    "fastRuns": 50,
-    "confirmRuns": 200,
-    "confirmTopK": 3,
-    "finalRuns": 500,
+    "passes": 3,
+    "fastRuns": 120,
+    "confirmRuns": 500,
+    "confirmTopK": 6,
+    "finalRuns": 2000,
     "includeR": true,
-    "maxCustomPerCard": 2
+    "maxCustomPerCard": 2,
+    "anomalyPasses": 2,
+    "anomalyConfirmRuns": 400,
+    "anomalyConfirmTopK": 5
   },
   "minCost": 546,
   "maxCost": 858
